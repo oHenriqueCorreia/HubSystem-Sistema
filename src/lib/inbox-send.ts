@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { usesReviewLink } from "@/domain/reviews";
 import { numberProvider, sendTemplate, sendText } from "@/lib/whatsapp";
 import { brPhoneVariants } from "@/domain/shared/phone";
 
@@ -26,6 +27,8 @@ type Automated = {
  * As travas ficam aqui: pedido para sair, autorização, número conectado e janela da API oficial.
  */
 export async function sendAutomated(input: Automated) {
+  // {link_avaliacao} não preenchido: a página de avaliação não está configurada (ou foi desligada).
+  if (usesReviewLink(input.body)) throw new SendBlocked("página de avaliação não configurada (Configurações → Avaliações)");
   const admin = createAdminClient();
   const { data: lead } = input.leadId ? await admin.from("leads").select("contact_opt_out_at, whatsapp_consent_at, owner_id").eq("id", input.leadId).maybeSingle() : { data: null };
   if (lead?.contact_opt_out_at) throw new SendBlocked("o contato pediu para não receber mensagens");

@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FormAlert } from "@/components/app/form-field";
@@ -101,6 +102,7 @@ export function ImportWizard({
   const [mapping, setMapping] = useState<ColumnMapping>({});
   const [pipelineId, setPipelineId] = useState(pipelines[0]?.id ?? "");
   const [mode, setMode] = useState<"skip" | "update">("skip");
+  const [consent, setConsent] = useState(false);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [results, setResults] = useState<FileResult[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -212,6 +214,7 @@ export function ImportWizard({
             pipelineId,
             mode,
             segmentName: pf.file.segment.trim() || null,
+            whatsappConsent: source !== "prospector" && consent,
             rows: source === "prospector" ? chunk.map((r) => ({ ...r, source: PROSPECTOR_SOURCE })) : chunk,
           });
           if (!res.ok) {
@@ -471,6 +474,18 @@ export function ImportWizard({
                 </label>
               </RadioGroup>
             </fieldset>
+          )}
+
+          {source !== "prospector" && (
+            <label className="flex items-start gap-2 rounded-lg border bg-surface p-4 text-sm">
+              <Checkbox checked={consent} onCheckedChange={(v) => setConsent(v === true)} className="mt-0.5" />
+              <span>
+                <span className="font-medium">São clientes da própria empresa e autorizaram receber mensagens no WhatsApp.</span>{" "}
+                <span className="text-muted-foreground">
+                  Marque só se for verdade (por exemplo, a base de clientes atendidos). Os novos contatos entram nas campanhas, como a de reativação e pedido de avaliação; quem pedir para sair é bloqueado. A declaração fica na auditoria.
+                </span>
+              </span>
+            </label>
           )}
 
           {(totals.invalid > 0 || totals.inFile > 0 || totals.existing > 0) && (

@@ -5,6 +5,7 @@ import { inSendWindow } from "@/domain/crm/cadence";
 import { todayLocal } from "@/domain/shared/dates";
 import { brPhoneVariants } from "@/domain/shared/phone";
 import { fillQuickReply } from "@/domain/whatsapp/quick-replies";
+import { reviewLinkFor } from "@/lib/reviews";
 
 type Due = {
   task_id: string;
@@ -106,7 +107,7 @@ async function sendWhatsApp(d: Due) {
     : await admin.from("whatsapp_templates").select("name, language, status, components").eq("organization_id", d.organization_id).eq("name", d.whatsapp_template).eq("language", d.template_language).maybeSingle();
   if (!qr && (!tpl || tpl.status !== "APPROVED")) throw Object.assign(new Error("modelo"), { reason: "Modelo não encontrado ou não aprovado", blocked: true });
   const body = tpl ? (((tpl.components as { type: string; text?: string }[]).find((c) => c.type === "BODY")?.text ?? "") as string) : "";
-  const text = reply ? fillQuickReply(reply.body as string, { name: d.lead_name, company: d.lead_company }) : "";
+  const text = reply ? fillQuickReply(reply.body as string, { name: d.lead_name, company: d.lead_company, reviewLink: await reviewLinkFor(d.organization_id) }) : "";
   const count = new Set(body.match(/\{\{\d+\}\}/g) ?? []).size;
   // Variáveis na ordem: {{1}} primeiro nome, {{2}} empresa.
   const values = [d.lead_name.split(" ")[0] || d.lead_name, d.lead_company];

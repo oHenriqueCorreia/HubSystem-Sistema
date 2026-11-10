@@ -236,6 +236,8 @@ export const importLeads = defineAction({ schema: importSchema, permission: "crm
       p_segment_name: input.segmentName,
     }),
   ) as { import_id: string; inserted: number; updated: number; skipped: number; invalid: number; errors: { linha: number; erro: string }[] };
+  // Autorização declarada por quem importou (auditada no banco); só para os contatos novos desta importação.
+  if (input.whatsappConsent && result.import_id) must(await supabase.rpc("mark_import_consent", { p_import: result.import_id }));
   revalidateCrm();
   return ok(result, `${result.inserted} lead(s) importado(s).`);
 });

@@ -10,6 +10,7 @@ import { todayLocal } from "@/domain/shared/dates";
 import { actionSchema, conditionSchema, matchesCondition, type AutomationAction } from "@/domain/whatsapp/automations";
 import { buildConversionEvent, conversionExpired } from "@/domain/whatsapp/conversions";
 import { fillQuickReply } from "@/domain/whatsapp/quick-replies";
+import { reviewLinkFor } from "@/lib/reviews";
 import { validWahaUrl } from "@/domain/whatsapp/waha";
 
 // Horário comercial para envios automáticos: nada de mensagem de madrugada.
@@ -76,7 +77,7 @@ async function runAction(action: AutomationAction, ctx: { runId: string; index: 
     contactName: name,
     // Uma mensagem por execução e por ação: o id é derivado do id da execução.
     clientRef: ctx.runId.slice(0, -2) + String(ctx.index).padStart(2, "0"),
-    body: fillQuickReply(action.body, { name, company: lead?.company_name }),
+    body: fillQuickReply(action.body, { name, company: lead?.company_name, reviewLink: await reviewLinkFor(event.organization_id) }),
     // Quem escreveu primeiro já está em conversa; os demais precisam ter autorizado.
     requireConsent: !conv?.last_inbound_at,
   });
@@ -219,7 +220,7 @@ async function runBilling(deadline: number) {
   for (const org of orgs ?? []) {
     const { data: due } = await admin
       .from("financial_transactions")
-      .select("id, description, amount_cents, due_date, client:clients(organization_id, legal_name, billing_phone_e164, lead_id, lead:leads(name))")
+      .select("id, description, amount_cents, due_date, client:clients(organization_id, legal_name, billing_phone_e164, lead_id, lead:leads(name)), contract:contracts(billing_provider)")
       .eq("organization_id", org.organization_id)
       .eq("scope", "empresa")
       .eq("kind", "receita")
@@ -231,6 +232,9 @@ async function runBilling(deadline: number) {
       .limit(100);
     for (const t of due ?? []) {
       if (Date.now() + 35_000 >= deadline) return;
+      // Assinatura Stripe cobra o cartão sozinha; falha de pagamento gera aviso próprio.
+      const contract = (Array.isArray(t.contract) ? t.contract[0] : t.contract) as { billing_provider?: string } | null;
+      if (contract?.billing_provider === "stripe") continue;
       // A reserva impede duas cobranças da mesma conta, mesmo com execuções simultâneas.
       const { error: taken } = await admin.from("billing_reminders").insert({ transaction_id: t.id, organization_id: org.organization_id, status: "processando" });
       if (taken) continue;
@@ -297,7 +301,7 @@ async function runCampaigns(deadline: number) {
         const company = lead?.company_name?.trim() || "não informada";
         const body = c.template_name
           ? c.body.replace(/\{\{1\}\}/g, first).replace(/\{\{2\}\}/g, company)
-          : fillQuickReply(c.body, { name, company: lead?.company_name }) + OPT_OUT_LINE;
+          : fillQuickReply(c.body, { name, company: lead?.company_name, reviewLink: await reviewLinkFor(c.organization_id) }) + OPT_OUT_LINE;
         await sendAutomated({
           organizationId: c.organization_id,
           numberId: c.number_id,

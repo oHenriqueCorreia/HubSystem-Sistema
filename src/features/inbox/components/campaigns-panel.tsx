@@ -227,7 +227,7 @@ function CampaignDialog({ numbers, templates, tags, stages }: { numbers: NumberO
               </Select>
             </FormField>
           ) : (
-            <FormField label="Mensagem" required hint="Use {nome} e {empresa}. O aviso para responder SAIR entra sozinho no fim.">
+            <FormField label="Mensagem" required hint="Use {nome}, {empresa} e {link_avaliacao} (página de avaliação). O aviso para responder SAIR entra sozinho no fim.">
               <Textarea rows={4} value={body} maxLength={4000} onChange={(e) => setBody(e.target.value)} />
             </FormField>
           )}

@@ -131,6 +131,8 @@ export const importSchema = z.object({
   pipelineId: z.uuid(),
   mode: z.enum(["skip", "update"]),
   segmentName: z.string().trim().max(80).nullable(),
+  /** Base de clientes da própria empresa com autorização declarada para WhatsApp. */
+  whatsappConsent: z.boolean().default(false),
   rows: z.array(importRowSchema).min(1, "Nenhuma linha válida para importar.").max(10000),
 });
 

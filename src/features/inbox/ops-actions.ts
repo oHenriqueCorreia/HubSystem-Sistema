@@ -9,8 +9,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { encrypt } from "@/lib/crypto";
 import { publicEnv } from "@/lib/env";
 import { fail, ok } from "@/domain/shared/result";
-import { actionSchema, conditionSchema, TRIGGER_KEYS } from "@/domain/whatsapp/automations";
+import { actionSchema, conditionSchema, TRIGGER_KEYS, WEBHOOK_EVENT_KEYS } from "@/domain/whatsapp/automations";
 import { validWahaUrl } from "@/domain/whatsapp/waha";
+import { usesReviewLink } from "@/domain/reviews";
+import { reviewLinkFor } from "@/lib/reviews";
+
+const NO_REVIEW_PAGE = "A mensagem usa {link_avaliacao}, mas a página de avaliação não está no ar. Configure em Configurações → Avaliações.";
 
 const AJUSTES = "/atendimento/ajustes";
 
@@ -123,7 +127,7 @@ export const createWebhookEndpoint = defineAction(
     schema: z.object({
       name: z.string().trim().min(2, "Dê um nome.").max(120),
       url: z.string().trim().max(500),
-      events: z.array(z.enum(TRIGGER_KEYS)).min(1, "Escolha ao menos um evento."),
+      events: z.array(z.enum(WEBHOOK_EVENT_KEYS)).min(1, "Escolha ao menos um evento."),
     }),
     permission: "inbox.manage",
   },
@@ -181,6 +185,9 @@ export const saveAutomation = defineAction(
   async (input, { user }) => {
     if (input.actions.filter((a) => a.type === "enviar_texto").length > 1) {
       return fail("validation", "Use no máximo uma ação de envio de mensagem por automação.");
+    }
+    if (input.actions.some((a) => a.type === "enviar_texto" && usesReviewLink(a.body)) && !(await reviewLinkFor(user.organizationId))) {
+      return fail("business_rule", NO_REVIEW_PAGE);
     }
     const admin = createAdminClient();
     const assignees = [...new Set(input.actions.filter((a) => a.type === "atribuir").map((a) => a.userId))];
@@ -251,7 +258,7 @@ export const createCampaign = defineAction(
     }),
     permission: "inbox.manage",
   },
-  async (input) => {
+  async (input, { user }) => {
     const supabase = await createClient();
     const { data: numbers } = await supabase.rpc("my_whatsapp_numbers");
     const number = ((numbers ?? []) as { id: string; provider: string }[]).find((n) => n.id === input.numberId);
@@ -270,6 +277,7 @@ export const createCampaign = defineAction(
       }
       template = { name: data.name, language: data.language, body, params };
     }
+    if (!template && usesReviewLink(input.body) && !(await reviewLinkFor(user.organizationId))) return fail("business_rule", NO_REVIEW_PAGE);
     const audience = await findAudience({ tagId: input.tagId, stageId: input.stageId });
     if (!audience.length) return fail("business_rule", "Nenhum contato com autorização nestes filtros.");
     const campaign = must(

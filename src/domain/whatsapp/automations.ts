@@ -12,6 +12,11 @@ export const TRIGGERS = {
 export type TriggerKey = keyof typeof TRIGGERS;
 export const TRIGGER_KEYS = Object.keys(TRIGGERS) as [TriggerKey, ...TriggerKey[]];
 
+/** Eventos que webhooks de saída podem assinar: os gatilhos das automações e a cobrança dos contratos. */
+export const WEBHOOK_EVENTS = { ...TRIGGERS, cobranca_alterada: "A cobrança de um contrato mudar (Stripe)" } as const;
+export type WebhookEventKey = keyof typeof WEBHOOK_EVENTS;
+export const WEBHOOK_EVENT_KEYS = Object.keys(WEBHOOK_EVENTS) as [WebhookEventKey, ...WebhookEventKey[]];
+
 export const conditionSchema = z.object({
   keyword: z.string().trim().max(100).optional(),
   stageId: z.uuid().optional(),

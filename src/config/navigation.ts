@@ -95,6 +95,7 @@ export const SETTINGS_PAGES: { href: string; label: string; perm?: PermissionKey
   { href: "/configuracoes/papeis", label: "Papéis e permissões", perm: "admin.roles" },
   { href: "/configuracoes/squads", label: "Squads", perm: "admin.users" },
   { href: "/configuracoes/etiquetas", label: "Etiquetas", perm: "tags.manage" },
+  { href: "/configuracoes/avaliacoes", label: "Avaliações", perm: "crm.leads.read" },
   { href: "/configuracoes/integracoes", label: "Integrações" },
   { href: "/configuracoes/auditoria", label: "Auditoria", perm: "admin.audit" },
   { href: "/configuracoes/manutencao", label: "Manutenção", perm: "admin.settings" },

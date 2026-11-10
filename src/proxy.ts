@@ -13,6 +13,8 @@ const PUBLIC_PATHS = [
   "/privacidade",
   "/termos",
   "/exclusao-de-dados",
+  "/pagamento",
+  "/api/billing/stripe/webhook",
   "/api/cron",
   "/api/push/dispatch",
   "/api/google/webhook",
@@ -21,6 +23,7 @@ const PUBLIC_PATHS = [
   "/api/inbox/jobs",
   "/api/ads/tick",
   "/aprovar",
+  "/avaliar",
   "/api/hooks/in",
   // Comprovação de propriedade do site no Google Search Console.
   "/googlecef85fdae30884e1.html",

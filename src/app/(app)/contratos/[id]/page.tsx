@@ -17,6 +17,8 @@ import { DeleteContractButton } from "@/features/clients/components/delete-contr
 import { Attachments } from "@/features/clients/components/attachments";
 import { getContractReceivables, getLookups } from "@/features/finance/queries";
 import { ReceivablesDialog } from "@/features/finance/components/receivables-dialog";
+import { StripeBilling } from "@/features/billing/components/stripe-billing";
+import { stripeConfigured, stripeTestMode } from "@/lib/stripe/server";
 
 export const metadata: Metadata = { title: "Contrato" };
 
@@ -25,6 +27,8 @@ export default async function ContratoPage({ params }: PageProps<"/contratos/[id
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const canFinance = Boolean(user.permissions["finance.company.read"]);
+  // Cobrar pela Stripe: mexe no financeiro e usa o valor do contrato.
+  const canBill = Boolean(user.permissions["finance.company.update"] && user.permissions["contracts.values"]);
   // Tudo o que só depende do id começa junto com o contrato (antes eram três rodadas em fila).
   const rest = Promise.all([
     listServices(),
@@ -111,6 +115,18 @@ export default async function ContratoPage({ params }: PageProps<"/contratos/[id
             <h2 className="text-sm font-semibold">Observações</h2>
             <p className="max-w-prose text-sm whitespace-pre-wrap text-muted-foreground">{contract.notes}</p>
           </section>
+        )}
+        {canBill && (
+          <StripeBilling
+            contractId={id}
+            clientId={contract.client_id}
+            status={contract.billing_status}
+            hasSubscription={Boolean(contract.stripe_subscription_id)}
+            openUrl={contract.stripe_open_invoice_url}
+            canStart={contract.status === "ativo" && contract.recurrence !== "unica"}
+            configured={stripeConfigured()}
+            testMode={stripeTestMode()}
+          />
         )}
         {canFinance && (
           <section aria-labelledby="cobrancas" className="grid gap-2">

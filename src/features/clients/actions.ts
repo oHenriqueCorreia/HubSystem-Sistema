@@ -9,6 +9,7 @@ import { normalizePhone } from "@/domain/shared/phone";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES } from "./types";
 import { attachmentEntitySchema, clientUpdateSchema, contractFormSchema, convertSchema, newContractSchema, uploadRequestSchema } from "./schemas";
 import { todayLocal } from "@/domain/shared/dates";
+import { syncSubscriptionFromContract } from "@/lib/stripe/server";
 
 function contractRow(c: z.output<typeof contractFormSchema>) {
   return {
@@ -194,19 +195,33 @@ export const updateContract = defineAction({ schema: contractFormSchema.and(z.ob
   const res = must(await supabase.from("contracts").update(row).eq("id", input.id).select("id, client_id")) as { client_id: string }[];
   if (!res.length) return fail("forbidden", "Você não pode editar este contrato.");
   await syncFinance(supabase, input.id);
+  const stripeNote = await syncStripe(input.id, user.organizationId);
   revalidateClients(res[0].client_id);
   revalidatePath(`/contratos/${input.id}`);
-  return ok(null, "Contrato salvo. As próximas cobranças no financeiro foram atualizadas.");
+  return ok(null, `Contrato salvo. As próximas cobranças no financeiro foram atualizadas.${stripeNote}`);
 });
 
-export const deleteContract = defineAction({ schema: z.object({ id: z.uuid() }), permission: "contracts.delete" }, async ({ id }) => {
+/** Leva a mudança do contrato para a assinatura da Stripe, quando houver. Falha vira aviso. */
+async function syncStripe(contractId: string, organizationId: string) {
+  try {
+    const note = await syncSubscriptionFromContract(contractId, organizationId);
+    return note ? ` ${note}` : "";
+  } catch (err) {
+    console.error("[contratos] sincronizar Stripe", (err as Error).message);
+    return " Atenção: não foi possível atualizar a assinatura na Stripe; confira no painel da Stripe.";
+  }
+}
+
+export const deleteContract = defineAction({ schema: z.object({ id: z.uuid() }), permission: "contracts.delete" }, async ({ id }, { user }) => {
   const supabase = await createClient();
   // Encerra as cobranças futuras antes de excluir (pagas continuam no histórico).
   await syncFinance(supabase, id, true);
   const res = must(await supabase.from("contracts").update({ deleted_at: new Date().toISOString() }).eq("id", id).select("client_id")) as { client_id: string }[];
   if (!res.length) return fail("forbidden", "Você não pode excluir este contrato.");
+  // Contrato excluído não continua cobrando na Stripe.
+  const stripeNote = await syncStripe(id, user.organizationId);
   revalidateClients(res[0].client_id);
-  return ok(null, "Contrato excluído.");
+  return ok(null, `Contrato excluído.${stripeNote}`);
 });
 
 // --- Anexos --------------------------------------------------------------------

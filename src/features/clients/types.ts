@@ -1,6 +1,9 @@
+import type { BillingStatus } from "@/domain/finance/stripe";
+
 export type ContractStatus = "rascunho" | "ativo" | "pausado" | "encerrado" | "cancelado";
 export type Recurrence = "unica" | "mensal" | "trimestral" | "semestral" | "anual";
 export type PaymentMethod = "pix" | "boleto" | "cartao_credito" | "cartao_debito" | "transferencia" | "dinheiro" | "outro";
+export type { BillingStatus };
 
 export type Service = { id: string; name: string; kind: string; is_recurring: boolean; default_price_cents: number | null; is_active: boolean };
 
@@ -39,6 +42,11 @@ export type Contract = {
   status: ContractStatus;
   notes: string | null;
   created_at: string;
+  billing_provider: "manual" | "stripe";
+  billing_status: BillingStatus;
+  stripe_subscription_id: string | null;
+  /** Fatura em aberto na Stripe (pagamento falhou ou aguardando). */
+  stripe_open_invoice_url: string | null;
   client: { id: string; legal_name: string | null; lead: { id: string; name: string } | null } | null;
   service: { id: string; name: string } | null;
 };

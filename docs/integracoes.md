@@ -196,3 +196,60 @@ A publicação sai pelo relógio de um minuto (pg_cron → `/api/inbox/jobs`).
 ## Importação de extrato
 
 PDF é lido por texto, sem OCR: PDF escaneado não funciona. Até 4 MB por arquivo. O layout varia por banco, então linhas sem certeza ficam marcadas para conferência. OFX é a opção mais confiável.
+
+## Stripe (cobrança recorrente dos contratos)
+
+A mensalidade de um contrato pode ser cobrada no cartão pela Stripe. O contrato continua mandando no valor, na recorrência e na situação; a Stripe só cobra. Cada fatura paga marca como **paga e conciliada** a cobrança prevista do contrato no financeiro da empresa, e a taxa da Stripe entra como despesa na categoria **Taxas Stripe** (criada sozinha).
+
+### Configurar
+1. Em dashboard.stripe.com, comece em **modo de teste**. Em **Desenvolvedores → Chaves de API**, copie a chave secreta (`sk_test_...`) para `STRIPE_SECRET_KEY`.
+2. Em **Desenvolvedores → Webhooks → Adicionar destino**, use `https://SEU-DOMINIO/api/billing/stripe/webhook` e marque os eventos:
+   `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`.
+   Copie o **segredo de assinatura** (`whsec_...`) para `STRIPE_WEBHOOK_SECRET`.
+3. Em **Configurações → Faturamento → Portal do cliente**, ative o portal (troca de cartão e histórico de faturas).
+4. Em **Configurações → Faturamento → Assinaturas e e-mails**, deixe ligadas as novas tentativas automáticas (Smart Retries) e os e-mails de cartão recusado.
+5. Cadastre as variáveis na Vercel (Production) e faça um novo deploy. A migration `20261109090000_stripe_billing` é aplicada no deploy.
+6. Para testar localmente: `stripe listen --forward-to localhost:3000/api/billing/stripe/webhook` (Stripe CLI) e use o `whsec_` que o comando mostrar. Cartão de teste: `4242 4242 4242 4242`, qualquer data futura e CVC.
+7. Com tudo validado, troque para as chaves de produção (`sk_live_...` e o segredo do webhook de produção).
+
+### Usar
+- **Contratos → contrato → Cobrança automática no cartão → Gerar link de pagamento.** O link é copiado para enviar ao cliente (WhatsApp ou e-mail). Exige as permissões “Editar lançamentos da empresa” e “Ver e definir valores de contratos”. Só contratos **ativos e recorrentes**; pagamento único continua pelo Pix.
+- Com **dia de vencimento** no contrato, o cliente cadastra o cartão agora e a primeira cobrança sai no próximo vencimento. Sem dia de vencimento, cobra na hora.
+- **Editar o contrato** leva a mudança para a Stripe: novo valor vale a partir da próxima fatura (sem cobrança proporcional); pausado/rascunho pausa a cobrança; ativo de novo retoma; cancelado, encerrado ou excluído cancela a assinatura.
+- **Cartão recusado:** o contrato fica “Pagamento atrasado”, quem tem acesso ao financeiro recebe aviso e o link da fatura aparece no contrato para reenviar. A Stripe tenta de novo sozinha; quando pagar, volta para “Em dia”.
+- **Assinatura cancelada na Stripe** (pelo painel ou pelo portal): o contrato vira cancelado, a recorrência é encerrada e as cobranças futuras saem do financeiro. Pagas e conciliadas nunca mudam.
+- O lembrete automático de cobrança do Atendimento **não** é enviado para contratos cobrados pela Stripe.
+
+### Garantias
+- O webhook valida a assinatura da Stripe sobre o corpo bruto e grava cada evento por id (`private.stripe_events`): reentregas não duplicam nada; erro devolve 500 e a Stripe reenvia.
+- Os campos da Stripe (`stripe_*`, `billing_status`, `billing_provider`) só são gravados pelo servidor; tentativa pela API é recusada pelo banco.
+- O id do customer Stripe é dado de cobrança: não é legível pela API.
+
+| Sintoma | Causa provável |
+|---|---|
+| “A Stripe não está configurada” | `STRIPE_SECRET_KEY` vazia no ambiente |
+| Pagamento feito, contrato continua “Aguardando” | Webhook sem o evento `invoice.paid`/`checkout.session.completed` ou `STRIPE_WEBHOOK_SECRET` de outro endpoint (veja as tentativas em Desenvolvedores → Webhooks) |
+| Pago, mas lançado como receita nova | Não havia cobrança prevista do contrato até 40 dias da fatura (gere as cobranças do contrato no financeiro) |
+
+## Aviso de cobrança para o Hub Clientes
+
+O sistema que os clientes usam (Hub Clientes) é separado do HubSystem. A cobrança continua aqui. Quando a situação de cobrança Stripe de um contrato muda (aguardando, em dia, atrasado, cancelado), o HubSystem grava o evento `cobranca_alterada`.
+
+1. Em **Atendimento → Ajustes → Webhooks de saída**, crie um webhook com o endereço do Hub Clientes e marque “A cobrança de um contrato mudar (Stripe)”. Guarde o segredo mostrado no Hub Clientes.
+2. Cada aviso vai assinado no cabeçalho `X-Hub-Signature-256` (HMAC SHA-256 do corpo, com o segredo), com até 3 novas tentativas. Em `dados` seguem: `contrato_id`, `contrato`, `cliente_id`, `cliente`, `situacao`, `situacao_anterior`, `contrato_situacao`, `atrasado_desde`, `carencia_dias` e `link_pagamento`.
+3. A carência padrão é de 7 dias e se ajusta em `organizations.settings.billing_grace_days`. O Hub Clientes pausa o acesso quando `atrasado_desde` passar da carência, e libera quando chegar `em_dia`.
+
+## Avaliações no Google e reativação da base
+
+**Configurações → Avaliações** cria a página pública `https://SEU-DOMINIO/avaliar/{endereço}` da empresa:
+
+1. Informe o nome que o cliente reconhece e o endereço da página.
+2. Cole o link de avaliação do Google: no Perfil da Empresa no Google, use “Pedir avaliações” e copie o link. O campo também aceita o Place ID (`ChIJ…`), que vem nos leads do Google Maps.
+3. Use `{link_avaliacao}` nas mensagens de campanhas, automações, respostas rápidas e cadências (QR Code). Se a página não estiver no ar, o sistema recusa salvar a campanha ou automação, e os envios automáticos com a variável são bloqueados.
+
+**Política do Google:** toda nota vê o botão “Avaliar no Google”. O sistema não filtra quem é convidado a avaliar, porque o Google proíbe essa prática (“review gating”). Quem dá nota de 1 a 3 também pode deixar um recado para a empresa. O recado chega como notificação e aparece na mesma tela, com “Marcar como resolvido”. A tela também mostra visitas, notas, média e cliques no Google dos últimos 30 dias.
+
+**Reativação da base (primeira semana do cliente):**
+1. Peça ao cliente a lista de clientes atendidos, só com nome e telefone.
+2. Em **CRM → Importar**, envie a planilha com a etiqueta ou funil desejado. Marque “São clientes da própria empresa e autorizaram receber mensagens no WhatsApp” somente se for verdade. A declaração vale só para os contatos novos daquela importação, fica na auditoria e não inclui quem já pediu para sair.
+3. Em **Atendimento → Campanhas**, crie a campanha para essa etiqueta com uma mensagem pedindo avaliação ou indicação, usando `{link_avaliacao}`. Na API oficial, a campanha usa um modelo aprovado pela Meta. Nesse caso, coloque o link fixo da página no próprio modelo, porque modelos só aceitam as variáveis de nome e empresa.

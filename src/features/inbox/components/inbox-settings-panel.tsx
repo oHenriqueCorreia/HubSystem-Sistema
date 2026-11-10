@@ -15,7 +15,7 @@ import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { FormAlert, FormField } from "@/components/app/form-field";
 import { PasswordInput } from "@/components/app/password-input";
 import { formatDateTime } from "@/domain/shared/dates";
-import { TRIGGERS, type TriggerKey } from "@/domain/whatsapp/automations";
+import { WEBHOOK_EVENTS, type WebhookEventKey } from "@/domain/whatsapp/automations";
 import type { QuickReply } from "@/domain/whatsapp/quick-replies";
 import {
   createInboundHook,
@@ -87,7 +87,7 @@ function QuickRepliesSection({ replies }: { replies: QuickReply[] }) {
   const [editing, setEditing] = useState<string | undefined>();
 
   return (
-    <Section id="ajuste-respostas" title="Respostas rápidas" description="Digite / na conversa para usar. {nome} e {empresa} são preenchidos sozinhos. No QR Code, o atalho também serve nas cadências.">
+    <Section id="ajuste-respostas" title="Respostas rápidas" description="Digite / na conversa para usar. {nome}, {empresa} e {link_avaliacao} são preenchidos sozinhos. No QR Code, o atalho também serve nas cadências.">
       {replies.length > 0 && (
         <ul className="grid gap-1 text-sm">
           {replies.map((r) => (
@@ -305,7 +305,7 @@ function WebhooksSection({ webhooks, inbound, pipelines }: { webhooks: Ops["webh
   const [outOpen, setOutOpen] = useState(false);
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [events, setEvents] = useState<TriggerKey[]>(["lead_criado"]);
+  const [events, setEvents] = useState<WebhookEventKey[]>(["lead_criado"]);
   const [error, setError] = useState<string | null>(null);
   const [hookName, setHookName] = useState("");
   const [pipelineId, setPipelineId] = useState(pipelines[0]?.id ?? "");
@@ -361,9 +361,9 @@ function WebhooksSection({ webhooks, inbound, pipelines }: { webhooks: Ops["webh
               </FormField>
               <fieldset className="grid gap-1.5">
                 <legend className="text-sm font-medium">Avisar quando</legend>
-                {Object.entries(TRIGGERS).map(([k, label]) => (
+                {Object.entries(WEBHOOK_EVENTS).map(([k, label]) => (
                   <label key={k} className="flex items-center gap-2 text-sm">
-                    <Checkbox checked={events.includes(k as TriggerKey)} onCheckedChange={(v) => setEvents((list) => (v ? [...list, k as TriggerKey] : list.filter((e) => e !== k)))} />
+                    <Checkbox checked={events.includes(k as WebhookEventKey)} onCheckedChange={(v) => setEvents((list) => (v ? [...list, k as WebhookEventKey] : list.filter((e) => e !== k)))} />
                     {label}
                   </label>
                 ))}

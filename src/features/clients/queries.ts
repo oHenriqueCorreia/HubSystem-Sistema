@@ -80,7 +80,7 @@ export async function getClientByLead(leadId: string) {
 }
 
 const CONTRACT_COLUMNS = `id, client_id, service_id, deal_id, owner_id, title, description, payment_method, recurrence,
-  start_date, end_date, due_day, status, notes, created_at,
+  start_date, end_date, due_day, status, notes, created_at, billing_provider, billing_status, stripe_subscription_id, stripe_open_invoice_url,
   client:clients(id, legal_name, lead:leads(id, name)),
   service:services(id, name)`;
 

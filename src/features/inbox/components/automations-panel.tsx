@@ -220,7 +220,14 @@ function AutomationDialog({ automation, trigger, owners, tags, stages }: { autom
                     </Button>
                   )}
                 </div>
-                {a.type === "enviar_texto" && <Textarea rows={3} aria-label="Mensagem" placeholder="Olá {nome}, já vamos te atender…" value={a.body} maxLength={4096} onChange={(e) => patch(i, { ...a, body: e.target.value })} />}
+                {a.type === "enviar_texto" && (
+                  <div className="grid gap-1">
+                    <Textarea rows={3} aria-label="Mensagem" aria-describedby={`acao-${i}-vars`} placeholder="Olá {nome}, já vamos te atender…" value={a.body} maxLength={4096} onChange={(e) => patch(i, { ...a, body: e.target.value })} />
+                    <p id={`acao-${i}-vars`} className="text-xs text-muted-foreground">
+                      Variáveis: {"{nome}"}, {"{empresa}"} e {"{link_avaliacao}"} (página de avaliação).
+                    </p>
+                  </div>
+                )}
                 {a.type === "notificar" && <Input aria-label="Texto do aviso" value={a.title} maxLength={200} onChange={(e) => patch(i, { ...a, title: e.target.value })} />}
                 {a.type === "criar_tarefa" && (
                   <div className="flex items-center gap-2">
