@@ -24,6 +24,9 @@ const PUBLIC_PATHS = [
   "/api/ads/tick",
   "/aprovar",
   "/avaliar",
+  "/oferta",
+  "/entrega",
+  "/api/escala/v1",
   "/api/hooks/in",
   // Comprovação de propriedade do site no Google Search Console.
   "/googlecef85fdae30884e1.html",

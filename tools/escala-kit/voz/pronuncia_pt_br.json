@@ -1,0 +1,3 @@
+{
+  "_como_usar": "A chave é o texto do roteiro; o valor é o que a voz recebe. A troca diferencia maiúsculas de minúsculas e só vale para palavras inteiras. Só incluir uma palavra depois de o usuário apontar erro ou de a transcrição mostrar erro."
+}

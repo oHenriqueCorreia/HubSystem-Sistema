@@ -35,6 +35,8 @@ export const PERMISSION_KEYS = [
   "content.read",
   "content.manage",
   "content.publish",
+  "escala.read",
+  "escala.manage",
   "finance.company.read",
   "finance.company.create",
   "finance.company.update",

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#7e0f1d">
+<title>Seu Kit de Natal chegou</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@1,6..96,700&family=Manrope:wght@500;600;700;800&display=swap">
+<style>
+:root { --creme:#fbf5ea; --tinta:#2a1414; --suave:#6f5a55; --verm:#b3182c; --verm-esc:#7e0f1d; --verde:#1c924e; --verde-esc:#106434; --ouro:#c99a4a; --linha:rgba(126,15,29,.14); }
+* { box-sizing:border-box; margin:0; }
+body { background:var(--creme); color:var(--tinta); font:500 1rem/1.6 "Manrope",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+img { display:block; max-width:100%; height:auto; }
+.topo { background:radial-gradient(120% 90% at 50% 0%,#c42136,var(--verm-esc) 75%); color:#fff; text-align:center; padding:48px 20px 60px; border-bottom:6px solid var(--ouro); }
+.topo p { font-size:.76rem; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:#f3cf8a; }
+h1 { font-family:"Bodoni Moda",Georgia,serif; font-style:italic; font-weight:700; font-size:clamp(2rem,8.6vw,2.8rem); line-height:1.1; margin:10px 0 12px; text-wrap:balance; }
+.topo span { color:#fbe6e6; display:block; max-width:44ch; margin-inline:auto; }
+main { width:min(100% - 32px,600px); margin:-34px auto 48px; display:grid; gap:18px; }
+.cartao { background:#fff; border:1px solid var(--linha); border-radius:22px; padding:22px 18px; box-shadow:0 20px 40px -30px rgba(80,10,20,.45); }
+h2 { font-family:"Bodoni Moda",Georgia,serif; font-style:italic; font-weight:700; font-size:1.5rem; line-height:1.15; color:var(--verm-esc); margin-bottom:14px; }
+.item { display:grid; grid-template-columns:96px 1fr; gap:14px; align-items:center; }
+.item + .item { margin-top:18px; padding-top:18px; border-top:1px solid var(--linha); }
+.item img { width:96px; aspect-ratio:1; object-fit:cover; border-radius:14px; box-shadow:0 10px 22px -12px rgba(60,10,20,.6); }
+.item h3 { font-size:1.02rem; font-weight:800; line-height:1.3; }
+.item p { font-size:.84rem; color:var(--suave); line-height:1.4; margin:2px 0 10px; }
+.baixar { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:50px; padding:10px 14px; border-radius:14px; background:linear-gradient(180deg,#23a85b,var(--verde)); box-shadow:0 5px 0 var(--verde-esc); color:#fff; font-weight:800; font-size:.98rem; text-decoration:none; text-align:center; }
+.baixar:active { transform:translateY(4px); box-shadow:0 1px 0 var(--verde-esc); }
+.baixar:focus-visible { outline:3px solid var(--ouro); outline-offset:3px; }
+.principal .item { grid-template-columns:1fr; text-align:center; }
+.principal .item img { width:min(70%,260px); margin-inline:auto; }
+.principal .baixar { min-height:60px; font-size:1.08rem; }
+.selo { display:inline-block; padding:3px 9px; border-radius:999px; background:#fde8eb; color:var(--verm); font-size:.7rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; margin-bottom:4px; }
+ol { display:grid; gap:10px; padding:0; list-style:none; }
+ol li { display:flex; gap:12px; align-items:flex-start; font-weight:600; }
+.n { flex:none; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--verm); color:#fff; font-size:.8rem; font-weight:800; }
+.rodape { text-align:center; font-size:.78rem; color:var(--suave); }
+@media (max-width:380px) { .item { grid-template-columns:76px 1fr; } .item img { width:76px; } }
+</style>
+</head>
+<body>
+<header class="topo">
+  <p>Pagamento confirmado</p>
+  <h1>Seu Kit de Natal chegou! 🎄</h1>
+  <span>Obrigado pela compra. Baixe os arquivos abaixo e guarde no seu celular ou computador.</span>
+</header>
+<main>
+  <section class="cartao principal" aria-labelledby="t-principal">
+    <h2 id="t-principal">Kit Brincadeiras de Natal em Família</h2>
+    <div class="item">
+      <img src="img/brincadeiras.jpg" width="1080" height="1080" alt="Capa do Kit Brincadeiras de Natal em Família">
+      <div>
+        <p>Bingo, Quiz, Mímica, Quem Sou Eu?, Amigo Secreto e Verdade ou Desafio. PDF com 28 páginas em A4.</p>
+        <a class="baixar" href="arquivos/Kit_Brincadeiras_de_Natal_em_Familia.pdf" download>⬇ Baixar as brincadeiras</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="cartao" aria-labelledby="t-extras">
+    <h2 id="t-extras">Kits extras de Natal</h2>
+    <div class="item">
+      <img src="img/cartinha.jpg" width="600" height="600" alt="Capa da Cartinha do Papai Noel" loading="lazy">
+      <div><span class="selo">Bônus</span><h3>Cartinha do Papai Noel</h3><p>Cartinha, resposta do Papai Noel, certificado e envelope. 5 páginas.</p>
+      <a class="baixar" href="arquivos/Kit_Cartinha_do_Papai_Noel.pdf" download>⬇ Baixar</a></div>
+    </div>
+    <div class="item">
+      <img src="img/calendario.jpg" width="600" height="600" alt="Capa do Calendário de Contagem Regressiva" loading="lazy">
+      <div><span class="selo">Bônus</span><h3>Calendário de Contagem Regressiva</h3><p>Pôster e 24 cartas de atividades em família. 5 páginas.</p>
+      <a class="baixar" href="arquivos/Calendario_Contagem_Regressiva_de_Natal.pdf" download>⬇ Baixar</a></div>
+    </div>
+    <div class="item">
+      <img src="img/plaquinhas.jpg" width="600" height="600" alt="Capa das Plaquinhas para Fotos de Natal" loading="lazy">
+      <div><span class="selo">Bônus</span><h3>Plaquinhas para Fotos de Natal</h3><p>16 plaquinhas divertidas para recortar e usar nas fotos. 9 páginas.</p>
+      <a class="baixar" href="arquivos/Plaquinhas_para_Fotos_de_Natal.pdf" download>⬇ Baixar</a></div>
+    </div>
+    <div class="item">
+      <img src="img/atividades.jpg" width="600" height="600" alt="Capa das Atividades de Natal para Crianças" loading="lazy">
+      <div><span class="selo">Bônus</span><h3>Atividades de Natal para Crianças</h3><p>Caça-palavras e labirintos. 9 páginas.</p>
+      <a class="baixar" href="arquivos/Atividades_de_Natal_para_Criancas.pdf" download>⬇ Baixar</a></div>
+    </div>
+  </section>
+
+  <section class="cartao" aria-labelledby="t-como">
+    <h2 id="t-como">Como imprimir</h2>
+    <ol>
+      <li><span class="n">1</span>Imprima em folha A4, em tamanho real (100%).</li>
+      <li><span class="n">2</span>Para cartelas, cartas e plaquinhas, papel mais grosso (180 g ou mais) dura mais.</li>
+      <li><span class="n">3</span>Recorte nas linhas pontilhadas. As regras de cada jogo estão na página 2 das brincadeiras.</li>
+      <li><span class="n">4</span>Sem impressora? Leve o PDF a uma papelaria ou gráfica.</li>
+    </ol>
+  </section>
+  <p class="rodape">Uso pessoal, familiar e em confraternizações. Imprima quantas vezes quiser. Feliz Natal!</p>
+</main>
+</body>
+</html>

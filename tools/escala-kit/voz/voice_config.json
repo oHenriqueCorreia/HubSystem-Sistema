@@ -1,0 +1,24 @@
+{
+  "nome": "voz padrão do kit",
+  "status": "aprovada pelo usuário em 02/11/2026 (Amostra C)",
+  "regra": "Voz padrão obrigatória de todas as narrações do kit /escala (VSLs e criativos). Não trocar sem autorização do usuário. Se a voz falhar, avisar; nunca usar outra no lugar.",
+  "motor": {
+    "biblioteca": "edge-tts",
+    "servico": "Microsoft Edge Read Aloud (acesso não oficial, exige internet)",
+    "voz": "pt-BR-AntonioNeural",
+    "idioma": "pt-BR"
+  },
+  "fala": {
+    "velocidade": "+12%",
+    "velocidade_equivalente": "1,12x",
+    "tom": "-2Hz"
+  },
+  "audio": {
+    "filtro_ffmpeg": "aresample=44100,highpass=f=70,equalizer=f=150:t=q:w=1:g=1.5,equalizer=f=3500:t=q:w=1.5:g=2,acompressor=threshold=0.12:ratio=2.5:attack=8:release=130:makeup=1.5,loudnorm=I=-16:TP=-1.5:LRA=7",
+    "formato": "MP3 mono, 44,1 kHz, 192 kbps"
+  },
+  "dicionario_pronuncia": "pronuncia_pt_br.json",
+  "amostra_aprovada": "amostra_aprovada.mp3",
+  "gerador": "gerar_narracao.py",
+  "pendencia_licenca": "A amostra usa acesso gratuito não oficial, sem contrato de uso comercial. Antes de depender dela em vídeos publicados, o usuário deve avaliar uma conta no Azure AI Speech, com a mesma voz. Não mudar de serviço sem autorização."
+}

@@ -16,6 +16,7 @@ export type NavIcon =
   | "ads"
   | "reports"
   | "inbox"
+  | "escala"
   | "settings";
 
 export type NavItem = {
@@ -42,6 +43,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/conteudo", label: "Conteúdo", icon: "ads", anyOf: ["content.read"] },
       { href: "/anuncios", label: "Anúncios", icon: "ads", anyOf: ["ads.read"] },
       { href: "/relatorios", label: "Alertas e relatórios", icon: "reports", anyOf: ["ads.read"] },
+      { href: "/escala", label: "Escala", icon: "escala", anyOf: ["escala.read"] },
     ],
   },
   {

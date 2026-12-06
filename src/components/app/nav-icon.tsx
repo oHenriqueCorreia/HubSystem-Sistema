@@ -15,6 +15,7 @@ import {
   Megaphone,
   MessagesSquare,
   BellRing,
+  Rocket,
   type LucideProps,
 } from "lucide-react";
 import type { NavIcon } from "@/config/navigation";
@@ -34,6 +35,7 @@ const ICONS: Record<NavIcon, React.ComponentType<LucideProps>> = {
   dashboard: ChartColumn,
   ads: Megaphone,
   reports: BellRing,
+  escala: Rocket,
   inbox: MessagesSquare,
   settings: Settings,
 };
