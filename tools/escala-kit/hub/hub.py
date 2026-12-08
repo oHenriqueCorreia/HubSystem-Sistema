@@ -12,6 +12,8 @@ Uso:
   hub.py atualizar <id> --json campos.json          (campos da API: checkoutMainUrl, stage, adText, ...)
   hub.py atualizar <id> chave=valor [chave=valor ...]
   hub.py mineradas <id> mineradas.json [--vencedora 0]
+  hub.py candidatas <id>                            (lista as mineradas, com id)
+  hub.py remover-candidatas <id> <id_candidata> [...]
   hub.py pagina <id> vendas|entrega <pasta>         (index.html vira a página; o resto vai junto)
   hub.py arquivos <id> produto|criativos <pasta>
   hub.py criativos <id> <pasta> [--substituir]      (envia .mp4/.jpg/.png e registra os criativos)
@@ -190,6 +192,12 @@ def main(argv):
         if winner is not None:
             body["vencedora"] = int(winner)
         out = api("POST", f"/ofertas/{offer_id}/candidatas", body)
+    elif cmd == "candidatas":
+        out = api("GET", f"/ofertas/{args[0]}/candidatas")
+    elif cmd == "remover-candidatas":
+        if len(args) < 2:
+            fail("Informe a oferta e pelo menos uma candidata.")
+        out = api("DELETE", f"/ofertas/{args[0]}/candidatas", {"ids": args[1:]})
     elif cmd == "pagina":
         offer_id, area, folder = args[0], args[1], args[2]
         if area not in ("vendas", "entrega"):

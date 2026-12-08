@@ -26,6 +26,7 @@ Se `hub_url` ou `hub_token` estiverem vazios, pare e peça ao usuário para cone
 
 - `hub criar --nome "..." --slug nome-curto --nicho natal --tipo produto_digital --produto "..." --preco 2,99 --upgrade "..." --preco-upgrade 10` → devolve o `id` da oferta. Guarde o id.
 - `hub mineradas <id> mineradas.json --vencedora 0` → ranking da Biblioteca de Anúncios. Cada item: `advertiser`, `landingUrl`, `adsCount`, `activeSince` (AAAA-MM-DD), `format`, `hook`, `summary`, `priceText`, `funnel`.
+- `hub candidatas <id>` lista as mineradas com o `id` de cada uma; `hub remover-candidatas <id> <id_candidata> ...` tira do ranking.
 - `hub atualizar <id> stage=produto` → etapas: `mineracao`, `produto`, `paginas`, `criativos`, `no_ar`, `pausada`. Também `winnerReason=...`, `notes=...`, `checkoutMainUrl=https://...`, `checkoutPopupUrl=https://...`.
 - `hub pagina <id> vendas pasta/` e `hub pagina <id> entrega pasta/` → o `index.html` vira a página; capa, imagens, vídeo em HLS e PDFs vão junto, com os mesmos caminhos relativos.
 - `hub arquivos <id> produto pasta/` → PDFs e capas do produto (para o usuário baixar no sistema).
