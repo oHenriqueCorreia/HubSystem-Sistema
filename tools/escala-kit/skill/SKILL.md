@@ -1,10 +1,12 @@
 ---
 name: escala
-description: Minerar na Biblioteca de Anúncios as ofertas mais escaladas de um nicho (ex. "/escala natal", "/escala dorama") e montar a oferta remodelada pelos modelos do kit — produto, página de vendas, página de entrega e 5 criativos (3 vídeos + 2 imagens) com o texto do anúncio — enviando tudo para o módulo Escala do HubSystem, onde as páginas ficam no ar.
-argument-hint: <nicho, ex. natal, dorama, dia das mães>
+description: Minerar na Biblioteca de Anúncios as ofertas mais escaladas de um nicho (ex. "/escala natal", "/escala dorama") e montar a oferta remodelada pelos modelos do kit — produto, página de vendas, página de entrega e 5 criativos (3 vídeos + 2 imagens) com o texto do anúncio — enviando tudo para o módulo Escala do HubSystem, onde as páginas ficam no ar. Com "/escala radar", varre vários nichos no Brasil e na América Latina atrás de ofertas low ticket escaladas e grava no Radar do sistema (roda sozinha todo dia quando agendada).
+argument-hint: <nicho, ex. natal, dorama> | radar | radar agendar
 ---
 
 # /escala — minerar oferta escalada e montar a oferta no HubSystem
+
+**Se o argumento começar com `radar`, siga a seção "Modo radar" no fim deste arquivo e ignore as etapas 1 a 5.**
 
 O usuário digita `/escala <nicho>` e você faz o ciclo pelos modelos do kit em `~/.claude/escala/`. O nicho é o texto depois do comando (`$ARGUMENTS`). Se vier vazio, pergunte qual nicho.
 
@@ -77,3 +79,52 @@ Rode `hub ver <id>` e feche com:
 - os links da página de vendas e da página de entrega (e se a página já está no ar);
 - onde estão os PDFs, as capas e os criativos (no sistema, em Escala → a oferta, e em Downloads);
 - o que falta o usuário fazer: cadastrar o produto na plataforma de pagamento dele, preencher os links de checkout no sistema (se ainda não mandou), publicar e subir os anúncios do jeito que ele preferir.
+
+## Modo radar (`/escala radar`)
+
+Varredura sem perguntas: pode estar rodando sozinha, agendada, sem ninguém olhando. Nunca pergunte nada ao usuário neste modo; se algo travar (site pedindo login, aprovação de site, captcha), pule aquele item e siga. Não crie oferta, não gere arquivos: só leia a Biblioteca e grave no Radar.
+
+### Antes
+1. Leia `~/.claude/escala/config.json` e rode `hub radar ver --dias 14`. Se der erro de chave, pare e escreva no fim: "Radar parado: falta conectar a skill (Escala → Conectar a skill)".
+2. Use o navegador da sessão (embutido ou Claude in Chrome) e trabalhe em abas novas; feche-as no fim.
+
+### Onde procurar
+- **Brasil todo dia** (`country=BR`), mais **2 países da América Latina por dia**, em rodízio pelo dia da semana: seg MX e CO · ter AR e CL · qua PE e EC · qui MX e AR · sex CO e CL · sáb UY e PY · dom BO e DO.
+- Endereço: `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=<PAÍS>&media_type=all&search_type=keyword_unordered&q=<termo>`
+- **Termos de low ticket** (combine com 8 a 12 nichos por dia, mudando a cada dia para cobrir todos na semana):
+  - Português: "por apenas R$", "R$ 9,90", "R$ 19,90", "R$ 27", "acesso imediato", "kit pdf", "ebook", "guia completo", "planner", "pack".
+  - Espanhol: "por solo", "solo $", "acceso inmediato", "pdf", "ebook", "guía", "kit digital".
+  - Nichos: receitas e culinária, emagrecimento, renda extra, relacionamento, maternidade e bebê, educação infantil e atividades, pets, espiritualidade e oração, artesanato e crochê, beleza e cuidados, saúde natural, fitness em casa, idiomas, finanças pessoais, minisséries e doramas, datas sazonais (Natal, Páscoa, Dia das Mães, volta às aulas).
+
+### O que conta como escalada
+- **Muitos anúncios no mesmo criativo** ("X anúncios usam esse criativo e esse texto"): o sinal mais forte. A partir de 5 já entra; 20 ou mais é forte.
+- Anúncio ativo há **7 dias ou mais**.
+- Muitos anúncios ativos da mesma página.
+- **Low ticket com site próprio** é o foco: preço até uns R$ 50 (ou o equivalente) e link para uma página de vendas, não só WhatsApp ou perfil. Ofertas fora disso só entram se forem muito fortes.
+- Para o preço, abra a landing page **só para ler**; não preencha nada nem clique em comprar. Converta para reais de forma aproximada (`preco_brl`) e diga no campo `observacoes` as cotações usadas.
+
+### Gravar
+Monte `rodada.json` (em uma pasta temporária) com até 60 itens, os mais escalados primeiro, e rode `hub radar enviar rodada.json`:
+```json
+{
+  "paises": ["BR", "MX", "CO"],
+  "termos": ["receitas por apenas R$", "pdf por solo"],
+  "observacoes": "Cotações: 1 MXN = R$ 0,30; 1 COP = R$ 0,0013",
+  "itens": [{
+    "anunciante": "Receitas da Vovó", "pais": "BR", "nicho": "receitas",
+    "landing": "https://exemplo.com/ebook", "biblioteca": "https://www.facebook.com/ads/library/?id=123",
+    "pagina": "https://www.facebook.com/receitasdavovo",
+    "anuncios_criativo": 34, "anuncios_pagina": 51, "ativo_desde": "2026-11-20",
+    "preco_texto": "R$ 19,90", "moeda": "BRL", "preco_brl": 19.9,
+    "formato": "vídeo 9:16, 45 s", "gancho": "Primeiros 3 segundos, com suas palavras",
+    "resumo": "Resumo curto do texto e da oferta", "funil": "popup de R$ 9,90 com bônus"
+  }]
+}
+```
+Campos que você não viu ficam de fora. `nicho` em minúsculas, `pais` com a sigla de 2 letras. O sistema reconhece a mesma oferta de dias anteriores pelo site, calcula o crescimento e avisa no sino das novas que já chegam fortes.
+
+### Fechar
+Escreva um resumo curto: quantas ofertas viu, quantas novas, e as 5 mais fortes (anunciante, país, anúncios no criativo, preço). O link para ver tudo é `<hub_url>/escala/radar`.
+
+### Agendar (`/escala radar agendar`)
+Crie uma tarefa agendada local do Claude Code (ferramenta de tarefas agendadas) que roda `/escala radar` **todo dia às 8h**, com o nome "Radar Escala". Se o usuário pedir outro horário ou frequência, use o que ele pedir. Confirme o horário e lembre que o computador precisa estar ligado e com o app do Claude aberto nesse horário.

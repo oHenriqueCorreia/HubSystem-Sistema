@@ -20,6 +20,8 @@ Uso:
   hub.py anuncio <id> texto.md
   hub.py checklist <id> produto=sim paginas=sim ...
   hub.py publicar <id> | hub.py despublicar <id>
+  hub.py radar enviar rodada.json                    (varredura: {paises, termos, observacoes, itens: [...]})
+  hub.py radar ver [--dias 14]                       (o que o radar já viu, para pular repetidos)
 
 Saída: JSON no terminal. Em erro, o código de saída é 1 e a mensagem diz o que falta.
 """
@@ -244,6 +246,15 @@ def main(argv):
             k, _, v = pair.partition("=")
             items[k] = v.lower() in ("sim", "true", "1", "ok")
         out = api("PATCH", f"/ofertas/{offer_id}", {"checklist": items})
+    elif cmd == "radar":
+        sub = args[0] if args else ""
+        if sub == "enviar" and len(args) > 1:
+            out = api("POST", "/radar", json.loads(Path(args[1]).read_text(encoding="utf-8")))
+        elif sub == "ver":
+            dias = opt(args, "--dias", "14")
+            out = api("GET", f"/radar?dias={int(dias)}")
+        else:
+            fail("Use: hub radar enviar rodada.json | hub radar ver [--dias 14]")
     elif cmd in ("publicar", "despublicar"):
         out = api("PATCH", f"/ofertas/{args[0]}", {"published": cmd == "publicar"})
     else:

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ExternalLink, Rocket } from "lucide-react";
+import { ExternalLink, Radar, Rocket } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { requirePermission } from "@/lib/auth/dal";
 import { siteUrl } from "@/lib/escala";
 import { PageBody, PageHeader } from "@/components/app/page-header";
@@ -29,12 +30,19 @@ export default async function EscalaPage() {
         title="Escala"
         description="Ofertas mineradas na Biblioteca de Anúncios e remodeladas pelo kit: produto, página de vendas, página de entrega e criativos, com as páginas no ar aqui mesmo."
         actions={
-          canEdit && (
-            <>
-              <SkillConnect keys={keys} siteUrl={site} />
-              <NewOfferDialog siteUrl={site} />
-            </>
-          )
+          <>
+            <Button variant="outline" asChild>
+              <Link href="/escala/radar">
+                <Radar aria-hidden="true" /> Radar
+              </Link>
+            </Button>
+            {canEdit && (
+              <>
+                <SkillConnect keys={keys} siteUrl={site} />
+                <NewOfferDialog siteUrl={site} />
+              </>
+            )}
+          </>
         }
       />
       <PageBody className="grid gap-4">
