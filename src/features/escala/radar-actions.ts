@@ -6,6 +6,8 @@ import { defineAction } from "@/lib/actions";
 import { createClient } from "@/lib/supabase/server";
 import { fail, ok } from "@/domain/shared/result";
 import { slugify } from "@/domain/escala";
+import { buildPlan, jobRequestSchema } from "@/domain/escala-coletor";
+import { radarLive } from "./radar-queries";
 
 const id = z.uuid();
 
@@ -67,6 +69,8 @@ export const radarToOffer = defineAction({ schema: z.object({ id }), permission:
     summary: item.summary ?? "",
     price_text: item.price_text ?? "",
     funnel: item.funnel ?? "",
+    thumb_path: item.thumb_path ?? null,
+    price_brl_cents: item.price_brl_cents ?? null,
     chosen: true,
   });
   if (candError) throw candError;
@@ -76,3 +80,36 @@ export const radarToOffer = defineAction({ schema: z.object({ id }), permission:
   revalidatePath("/escala/radar");
   return ok({ id: offerId }, "Oferta criada a partir do radar.");
 });
+
+/** Botão "Buscar ofertas": coloca a busca na fila para o Claude (skill /escala) fazer. */
+export const requestRadarSearch = defineAction({ schema: jobRequestSchema, permission: "escala.manage" }, async ({ countries, niches }, { user }) => {
+  const supabase = await createClient();
+  const plan = buildPlan(countries, niches);
+  const { data, error } = await supabase
+    .from("escala_radar_jobs")
+    .insert({ organization_id: user.organizationId, plan, countries, niches, requested_by: user.id, message: "Esperando o Claude pegar a busca." })
+    .select("id")
+    .single();
+  if (error?.code === "23505") return fail("conflict", "Já tem uma busca na fila ou rodando. Espere ela terminar ou cancele.");
+  if (error) throw error;
+  revalidatePath("/escala/radar");
+  return ok({ id: data.id as string, steps: plan.length }, `Busca na fila: ${plan.length} ${plan.length === 1 ? "pesquisa" : "pesquisas"} na Biblioteca de Anúncios.`);
+});
+
+export const cancelRadarSearch = defineAction({ schema: z.object({ id }), permission: "escala.manage" }, async ({ id: jobId }) => {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("escala_radar_jobs")
+    .update({ status: "cancelada", finished_at: new Date().toISOString() })
+    .eq("id", jobId)
+    .in("status", ["pendente", "rodando"])
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return fail("not_found", "Esta busca já terminou.");
+  revalidatePath("/escala/radar");
+  return ok(null, "Busca cancelada.");
+});
+
+/** Andamento ao vivo do painel (consultado a cada poucos segundos enquanto há busca aberta). */
+export const getRadarLive = defineAction({ schema: z.object({}), permission: "escala.read" }, async () => ok(await radarLive()));

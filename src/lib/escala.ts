@@ -104,7 +104,7 @@ export function newToken(): string {
 }
 
 /** Confere o "Authorization: Bearer esk_…" e devolve a organização dona da chave. */
-export async function authenticateSkill(request: Request): Promise<{ orgId: string } | null> {
+export async function authenticateSkill(request: Request): Promise<{ orgId: string; keyId: string } | null> {
   const auth = request.headers.get("authorization") ?? "";
   const m = auth.match(/^Bearer\s+(esk_[A-Za-z0-9_-]{20,80})$/);
   if (!m) return null;
@@ -112,7 +112,7 @@ export async function authenticateSkill(request: Request): Promise<{ orgId: stri
   const { data } = await admin.from("escala_keys").select("id, organization_id, revoked_at").eq("token_hash", hashToken(m[1])).maybeSingle();
   if (!data || data.revoked_at) return null;
   await admin.from("escala_keys").update({ last_used_at: new Date().toISOString() }).eq("id", data.id);
-  return { orgId: data.organization_id as string };
+  return { orgId: data.organization_id as string, keyId: data.id as string };
 }
 
 // --- Envio de arquivos ---------------------------------------------------------

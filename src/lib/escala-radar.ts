@@ -1,5 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { publicEnv } from "@/lib/env";
+import { publicFileUrl } from "@/domain/escala";
 import {
   hasOwnSite,
   landingDomain,
@@ -15,11 +17,31 @@ type ExistingItem = {
   id: string;
   fingerprint: string;
   ads_count: number | null;
+  prev_ads_count: number | null;
   peak_ads_count: number | null;
+  page_ads: number | null;
   seen_count: number;
   status: string;
   first_seen_at: string;
+  last_run_id: string | null;
+  landing_url: string | null;
+  library_url: string | null;
+  page_url: string | null;
+  active_since: string | null;
+  price_text: string;
+  currency: string;
+  price_brl_cents: number | null;
+  format: string;
+  hook: string;
+  summary: string;
+  funnel: string;
+  ad_text: string;
 };
+
+const EXISTING_COLUMNS =
+  "id, fingerprint, ads_count, prev_ads_count, peak_ads_count, page_ads, seen_count, status, first_seen_at, last_run_id, landing_url, library_url, page_url, active_since, price_text, currency, price_brl_cents, format, hook, summary, funnel, ad_text";
+
+export type RadarItemWithText = RadarItemInput & { texto_anuncio?: string };
 
 export type RadarIngestResult = {
   rodada: string;
@@ -29,98 +51,129 @@ export type RadarIngestResult = {
   destaques: { anunciante: string; pais: string; nicho: string; anuncios: number | null; pontos: number; nova: boolean }[];
 };
 
-/** Junta itens repetidos na mesma rodada (mesma oferta em termos diferentes): fica o de mais anúncios. */
-function dedupe(items: RadarItemInput[]): Map<string, RadarItemInput> {
-  const byKey = new Map<string, RadarItemInput>();
-  for (const item of items) {
+/** Endereço público da foto de uma oferta do radar (ou de uma minerada). */
+export function thumbUrl(path: string | null): string | null {
+  return path ? publicFileUrl(publicEnv.NEXT_PUBLIC_SUPABASE_URL, path) : null;
+}
+
+/** Junta itens repetidos no mesmo envio (mesma oferta em termos diferentes): fica o de mais anúncios. */
+function dedupe(items: RadarItemWithText[]): Map<string, { item: RadarItemWithText; indexes: number[] }> {
+  const byKey = new Map<string, { item: RadarItemWithText; indexes: number[] }>();
+  items.forEach((item, index) => {
     const key = radarFingerprint(item);
     const prev = byKey.get(key);
-    if (!prev || (item.anuncios_criativo ?? 0) > (prev.anuncios_criativo ?? 0)) byKey.set(key, item);
-  }
+    if (!prev) return void byKey.set(key, { item, indexes: [index] });
+    prev.indexes.push(index);
+    if ((item.anuncios_criativo ?? 0) > (prev.item.anuncios_criativo ?? 0)) prev.item = { ...item, landing: item.landing ?? prev.item.landing };
+  });
   return byKey;
 }
 
-/** Grava uma rodada do radar: cria a rodada, atualiza ou cria cada oferta e avisa no sino das novas fortes. */
-export async function ingestRadarRun(orgId: string, run: RadarRunInput, now: Date = new Date()): Promise<RadarIngestResult> {
-  const admin = createAdminClient();
-  const items = dedupe(run.itens);
-  const countries = run.paises.length ? run.paises : [...new Set(run.itens.map((i) => i.pais))];
-
-  const { data: runRow, error: runError } = await admin
+/** Abre uma rodada do radar (a skill manda tudo de uma vez; o coletor vai mandando por partes). */
+export async function createRadarRun(orgId: string, run: { countries: string[]; terms: string[]; notes: string }): Promise<string> {
+  const { data, error } = await createAdminClient()
     .from("escala_radar_runs")
-    .insert({ organization_id: orgId, countries, terms: run.termos, notes: run.observacoes, found: items.size })
+    .insert({ organization_id: orgId, countries: run.countries, terms: run.terms.slice(0, 80), notes: run.notes })
     .select("id")
     .single();
-  if (runError || !runRow) throw new Error("radar_run_insert");
+  if (error || !data) throw new Error("radar_run_insert");
+  return data.id as string;
+}
 
+/**
+ * Grava ofertas numa rodada: atualiza as que o radar já conhece e cria as novas.
+ * Devolve o id gravado de cada item enviado (na mesma ordem), para o envio das fotos.
+ */
+export async function ingestRadarItems(orgId: string, runId: string, input: RadarItemWithText[], now: Date = new Date()) {
+  const admin = createAdminClient();
+  const items = dedupe(input);
   const fingerprints = [...items.keys()];
   const existing = new Map<string, ExistingItem>();
   for (let i = 0; i < fingerprints.length; i += 100) {
-    const { data } = await admin
-      .from("escala_radar_items")
-      .select("id, fingerprint, ads_count, peak_ads_count, seen_count, status, first_seen_at")
-      .eq("organization_id", orgId)
-      .in("fingerprint", fingerprints.slice(i, i + 100));
+    const { data } = await admin.from("escala_radar_items").select(EXISTING_COLUMNS).eq("organization_id", orgId).in("fingerprint", fingerprints.slice(i, i + 100));
     for (const row of (data ?? []) as ExistingItem[]) existing.set(row.fingerprint, row);
   }
 
   const nowIso = now.toISOString();
   const rows = fingerprints.map((fp) => {
-    const item = items.get(fp)!;
+    const { item } = items.get(fp)!;
     const old = existing.get(fp);
-    const ads = item.anuncios_criativo;
-    const priceBrlCents = item.preco_brl == null ? null : Math.round(item.preco_brl * 100);
-    const prev = old ? old.ads_count : null;
-    const base = {
-      ads_count: ads,
-      page_ads: item.anuncios_pagina,
-      active_since: item.ativo_desde,
-      prev_ads_count: prev,
-      price_brl_cents: priceBrlCents,
-      landing_url: item.landing,
-    };
+    // Mesma oferta já vista nesta rodada (outro termo): soma informação, não conta como nova visita.
+    const sameRun = old?.last_run_id === runId;
+    const keep = <T,>(next: T | null | "", prev: T | null | undefined): T | null => (next === null || next === "" ? (prev ?? null) : next);
+    const ads = sameRun ? Math.max(item.anuncios_criativo ?? 0, old?.ads_count ?? 0) || null : (item.anuncios_criativo ?? old?.ads_count ?? null);
+    const prev = old ? (sameRun ? old.prev_ads_count : old.ads_count) : null;
+    const landing = keep(item.landing, old?.landing_url);
+    const priceBrlCents = item.preco_brl == null ? (old?.price_brl_cents ?? null) : Math.round(item.preco_brl * 100);
+    const pageAds = keep(item.anuncios_pagina, old?.page_ads);
+    const activeSince = keep(item.ativo_desde, old?.active_since);
     return {
       organization_id: orgId,
       fingerprint: fp,
       advertiser: item.anunciante,
       country: item.pais,
       niche: item.nicho,
-      landing_url: item.landing,
+      landing_url: landing,
       // Só site próprio: WhatsApp, perfil e encurtador não contam.
-      landing_domain: hasOwnSite(item.landing) ? landingDomain(item.landing) : null,
-      library_url: item.biblioteca,
-      page_url: item.pagina,
+      landing_domain: hasOwnSite(landing) ? landingDomain(landing) : null,
+      library_url: keep(item.biblioteca, old?.library_url),
+      page_url: keep(item.pagina, old?.page_url),
       ads_count: ads,
-      page_ads: item.anuncios_pagina,
+      page_ads: pageAds,
       prev_ads_count: prev,
       peak_ads_count: Math.max(ads ?? 0, old?.peak_ads_count ?? 0) || null,
-      active_since: item.ativo_desde,
-      price_text: item.preco_texto,
-      currency: item.moeda,
+      active_since: activeSince,
+      price_text: keep(item.preco_texto, old?.price_text) ?? "",
+      currency: keep(item.moeda, old?.currency) ?? "",
       price_brl_cents: priceBrlCents,
-      format: item.formato,
-      hook: item.gancho,
-      summary: item.resumo,
-      funnel: item.funil,
-      score: radarScore(base, now),
+      format: keep(item.formato, old?.format) ?? "",
+      hook: keep(item.gancho, old?.hook) ?? "",
+      summary: keep(item.resumo, old?.summary) ?? "",
+      funnel: keep(item.funil, old?.funnel) ?? "",
+      ad_text: keep(item.texto_anuncio ?? "", old?.ad_text) ?? "",
+      score: radarScore({ ads_count: ads, page_ads: pageAds, active_since: activeSince, prev_ads_count: prev, price_brl_cents: priceBrlCents, landing_url: landing }, now),
       status: old?.status ?? "novo",
-      seen_count: old ? old.seen_count + 1 : 1,
+      seen_count: old ? (sameRun ? old.seen_count : old.seen_count + 1) : 1,
       first_seen_at: old?.first_seen_at ?? nowIso,
       last_seen_at: nowIso,
-      last_run_id: runRow.id,
+      last_run_id: runId,
     };
   });
 
+  const ids = new Map<string, string>();
   for (let i = 0; i < rows.length; i += 100) {
-    const { error } = await admin.from("escala_radar_items").upsert(rows.slice(i, i + 100), { onConflict: "organization_id,fingerprint" });
+    const { data, error } = await admin.from("escala_radar_items").upsert(rows.slice(i, i + 100), { onConflict: "organization_id,fingerprint" }).select("id, fingerprint");
     if (error) throw new Error("radar_items_upsert");
+    for (const r of data ?? []) ids.set(r.fingerprint as string, r.id as string);
   }
 
-  const fresh = rows.filter((r) => !existing.has(r.fingerprint));
-  await admin.from("escala_radar_runs").update({ new_count: fresh.length }).eq("id", runRow.id);
+  const byIndex: (string | null)[] = input.map(() => null);
+  for (const [fp, { indexes }] of items) for (const i of indexes) byIndex[i] = ids.get(fp) ?? null;
+  return { ids: byIndex, seen: rows.length, fresh: rows.filter((r) => !existing.has(r.fingerprint)).length };
+}
+
+/** Fecha a rodada: conta vistas e novas e avisa no sino das novas que já chegam escalando. */
+export async function finishRadarRun(orgId: string, runId: string, notes?: string): Promise<RadarIngestResult> {
+  const admin = createAdminClient();
+  const { data: run } = await admin.from("escala_radar_runs").select("created_at").eq("id", runId).single();
+  const { data: seenRows } = await admin
+    .from("escala_radar_items")
+    .select("advertiser, country, niche, ads_count, score, first_seen_at")
+    .eq("organization_id", orgId)
+    .eq("last_run_id", runId)
+    .order("score", { ascending: false })
+    .limit(1000);
+  const rows = seenRows ?? [];
+  const startedAt = new Date((run?.created_at as string) ?? 0).getTime();
+  const isNew = (r: { first_seen_at: string }) => new Date(r.first_seen_at).getTime() >= startedAt - 1000;
+  const fresh = rows.filter(isNew);
+  await admin
+    .from("escala_radar_runs")
+    .update({ found: rows.length, new_count: fresh.length, ...(notes ? { notes } : {}) })
+    .eq("id", runId);
 
   // Um aviso por rodada, só com as novas que já chegam escalando.
-  const strong = fresh.filter((r) => r.score >= RADAR_ALERT_SCORE).sort((a, b) => b.score - a.score);
+  const strong = fresh.filter((r) => r.score >= RADAR_ALERT_SCORE);
   let avisadas = 0;
   if (strong.length) {
     const names = strong
@@ -136,17 +189,26 @@ export async function ingestRadarRun(orgId: string, run: RadarRunInput, now: Dat
       p_title: title,
       p_body: body,
       p_href: "/escala/radar?periodo=hoje",
-      p_key: `radar:${runRow.id}`,
+      p_key: `radar:${runId}`,
     });
     avisadas = typeof data === "number" ? data : 0;
   }
 
-  const destaques = [...rows]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 10)
-    .map((r) => ({ anunciante: r.advertiser, pais: r.country, nicho: r.niche, anuncios: r.ads_count, pontos: r.score, nova: !existing.has(r.fingerprint) }));
+  return {
+    rodada: runId,
+    vistas: rows.length,
+    novas: fresh.length,
+    avisadas,
+    destaques: rows.slice(0, 10).map((r) => ({ anunciante: r.advertiser, pais: r.country, nicho: r.niche, anuncios: r.ads_count, pontos: r.score, nova: isNew(r) })),
+  };
+}
 
-  return { rodada: runRow.id, vistas: rows.length, novas: fresh.length, avisadas, destaques };
+/** Grava uma rodada inteira de uma vez (a skill /escala radar). */
+export async function ingestRadarRun(orgId: string, run: RadarRunInput, now: Date = new Date()): Promise<RadarIngestResult> {
+  const countries = run.paises.length ? run.paises : [...new Set(run.itens.map((i) => i.pais))];
+  const runId = await createRadarRun(orgId, { countries, terms: run.termos, notes: run.observacoes });
+  await ingestRadarItems(orgId, runId, run.itens, now);
+  return finishRadarRun(orgId, runId);
 }
 
 /** O que o radar já conhece, para a skill pular repetidos e conferir o crescimento. */
@@ -154,19 +216,23 @@ export async function radarSnapshot(orgId: string, days: number) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
   const { data } = await createAdminClient()
     .from("escala_radar_items")
-    .select("advertiser, country, niche, landing_url, ads_count, score, status, last_seen_at")
+    .select("id, advertiser, country, niche, landing_url, library_url, ads_count, score, status, last_seen_at, thumb_path, price_text")
     .eq("organization_id", orgId)
     .gte("last_seen_at", since)
     .order("score", { ascending: false })
     .limit(300);
   return (data ?? []).map((r) => ({
+    id: r.id,
     anunciante: r.advertiser,
     pais: r.country,
     nicho: r.niche,
     landing: r.landing_url,
+    biblioteca: r.library_url,
     anuncios: r.ads_count,
     pontos: r.score,
     status: r.status,
+    tem_foto: Boolean(r.thumb_path),
+    preco_texto: r.price_text,
     visto_em: r.last_seen_at,
   }));
 }

@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth/dal";
-import { canCreateWorkspaces } from "@/features/admin/queries";
 import { PageBody, PageHeader } from "@/components/app/page-header";
 import { ImportWizard } from "@/features/crm/components/import-wizard";
 import { getCrmLookups, listProspectorImports } from "@/features/crm/queries";
@@ -11,8 +9,7 @@ export const metadata: Metadata = { title: "Prospectador" };
 
 export default async function ProspectadorPage() {
   await requirePermission("crm.leads.import");
-  // O conector roda no computador do dono da plataforma; outras contas não têm o que abrir aqui.
-  if (!(await canCreateWorkspaces())) redirect("/crm/importar");
+  // O conector roda no computador de cada empresa (kit em Escala → Instalar no computador).
   const [lookups, added] = await Promise.all([getCrmLookups(), listProspectorImports()]);
   return <>
     <PageHeader breadcrumbs={[{ label: "Leads", href: "/crm/leads" }, { label: "Prospectador" }]}

@@ -7,6 +7,7 @@ Gestão comercial, operacional e financeira para agência de sites e tráfego pa
 - **Arquitetura e decisões:** [docs/fase-0-arquitetura.md](docs/fase-0-arquitetura.md) e [docs/adr/](docs/adr/README.md)
 - **Configuração das integrações, crons, permissões e solução de problemas:** [docs/integracoes.md](docs/integracoes.md)
 - **Prospectador local com Docker sob demanda:** [docs/prospectador-local.md](docs/prospectador-local.md)
+- **HubSystem no computador (Radar pelo Claude, WhatsApp por QR Code e Prospectador):** [docs/hub-local.md](docs/hub-local.md)
 
 ## Identidade visual
 

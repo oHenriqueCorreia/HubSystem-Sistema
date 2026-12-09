@@ -1,0 +1,19 @@
+HubSystem no seu computador
+===========================
+
+O que este kit instala (você escolhe cada parte):
+  - Skill /escala do Claude: faz as buscas do Radar que você pede em Escala > Radar
+    (botão "Buscar ofertas agora") e a rodada automática do dia, gravando tudo no sistema.
+  - WhatsApp por QR Code: para conectar números em Atendimento (usa o Docker Desktop).
+  - Prospectador do Google Maps: busca empresas e manda para o CRM (usa o Docker Desktop).
+
+Como instalar:
+  1. Extraia este arquivo .zip numa pasta (botão direito > Extrair tudo).
+  2. Dê dois cliques em Instalar.bat e responda às perguntas.
+  3. Se instalou a skill: no app do Claude, abra um chat novo e peça  /escala radar agendar
+
+O arquivo .env tem a chave de acesso da sua empresa ao sistema. Não envie para
+ninguém. Se ela vazar, apague-a em Escala > Conectar a skill e baixe o kit de novo.
+
+O computador precisa ficar ligado, com o app do Claude aberto para o Radar e o
+Docker Desktop aberto para o WhatsApp e o Prospectador.

@@ -1,5 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { publicEnv } from "@/lib/env";
+import { publicFileUrl } from "@/domain/escala";
 import { LOW_TICKET_MAX_BRL_CENTS, RADAR_COUNTRY_CODES, RADAR_PERIODS, type RadarCountry, type RadarPeriod, type RadarStatus } from "@/domain/escala-radar";
 
 export type RadarItem = {
@@ -17,6 +19,10 @@ export type RadarItem = {
   active_since: string | null;
   price_text: string;
   price_brl_cents: number | null;
+  thumb_path: string | null;
+  thumb_url: string | null;
+  ad_text: string;
+  updated_at: string;
   format: string;
   hook: string;
   summary: string;
@@ -62,7 +68,8 @@ export async function listRadar(f: RadarFilters) {
   if (f.nicho) q = q.eq("niche", f.nicho);
   if (f.status === "ativas") q = q.in("status", ["novo", "acompanhando"]);
   else q = q.eq("status", f.status);
-  if (f.low) q = q.gt("price_brl_cents", 0).lte("price_brl_cents", LOW_TICKET_MAX_BRL_CENTS);
+  // Sem preço encontrado continua aparecendo (o card avisa); fora fica só o que passa de R$ 50.
+  if (f.low) q = q.or(`price_brl_cents.is.null,price_brl_cents.lte.${LOW_TICKET_MAX_BRL_CENTS}`);
   if (f.site) q = q.not("landing_domain", "is", null);
   if (f.novas) q = q.gte("first_seen_at", since);
   const [{ data: items }, { data: runs }, { data: niches }] = await Promise.all([
@@ -71,8 +78,37 @@ export async function listRadar(f: RadarFilters) {
     supabase.from("escala_radar_items").select("niche").neq("niche", "").order("niche").limit(1000),
   ]);
   return {
-    items: (items ?? []) as RadarItem[],
+    items: ((items ?? []) as RadarItem[]).map((i) => ({ ...i, thumb_url: i.thumb_path ? `${publicFileUrl(publicEnv.NEXT_PUBLIC_SUPABASE_URL, i.thumb_path)}?v=${encodeURIComponent(i.updated_at)}` : null })),
     runs: (runs ?? []) as RadarRun[],
     niches: [...new Set((niches ?? []).map((n) => n.niche as string))],
   };
+}
+
+export type RadarJob = {
+  id: string;
+  origin: "botao" | "agendada";
+  status: "pendente" | "rodando" | "concluida" | "falhou" | "cancelada";
+  plan: { pais: string; termo: string; nicho: string }[];
+  countries: string[];
+  niches: string[];
+  steps_done: number;
+  found: number;
+  new_count: number;
+  message: string;
+  run_id: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+};
+
+export type RadarCollector = { id: string; name: string; version: string; status: "livre" | "buscando"; last_seen_at: string };
+
+/** Última busca (aberta ou a mais recente) e os agentes (Claude) da empresa, para o painel "Buscar ofertas". */
+export async function radarLive(): Promise<{ job: RadarJob | null; collectors: RadarCollector[] }> {
+  const supabase = await createClient();
+  const [{ data: jobs }, { data: collectors }] = await Promise.all([
+    supabase.from("escala_radar_jobs").select("id, origin, status, plan, countries, niches, steps_done, found, new_count, message, run_id, created_at, started_at, finished_at").order("created_at", { ascending: false }).limit(1),
+    supabase.from("escala_collectors").select("id, name, version, status, last_seen_at").order("last_seen_at", { ascending: false }).limit(10),
+  ]);
+  return { job: ((jobs ?? [])[0] as RadarJob | undefined) ?? null, collectors: (collectors ?? []) as RadarCollector[] };
 }

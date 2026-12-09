@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Crown, ExternalLink, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { Crown, ExternalLink, ImageOff, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,14 @@ import { formatDate } from "@/domain/shared/dates";
 import { candidateSchema, candidateScore } from "@/domain/escala";
 import { addCandidate, chooseCandidate, deleteCandidate } from "../actions";
 import type { Candidate } from "../queries";
+
+function siteName(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www./, "");
+  } catch {
+    return "Landing page";
+  }
+}
 
 const EMPTY = { advertiser: "", landingUrl: "", adsCount: "", activeSince: "", format: "", hook: "", summary: "", priceText: "", funnel: "" };
 
@@ -125,7 +133,19 @@ export function CandidatesPanel({ offerId, candidates, canEdit }: { offerId: str
       ) : (
         <ol className={cn("grid gap-3", pending && "opacity-70")}>
           {ranked.map((c, i) => (
-            <li key={c.id} className={cn("grid gap-2 rounded-lg border bg-surface p-4", c.chosen && "border-signal ring-1 ring-signal/30")}>
+            <li key={c.id} className={cn("grid grid-cols-[5rem_minmax(0,1fr)] gap-4 rounded-lg border bg-surface p-4 sm:grid-cols-[7rem_minmax(0,1fr)]", c.chosen && "border-signal ring-1 ring-signal/30")}>
+              <div className="aspect-[4/5] overflow-hidden rounded-md bg-muted">
+                {c.thumb_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- foto no armazenamento do Supabase
+                  <img src={c.thumb_url} alt={`Criativo de ${c.advertiser}`} width={640} height={800} loading="lazy" decoding="async" className="size-full object-cover object-top" />
+                ) : (
+                  <span className="grid size-full place-items-center text-muted-foreground">
+                    <ImageOff className="size-5" aria-hidden="true" />
+                    <span className="sr-only">Sem foto do criativo</span>
+                  </span>
+                )}
+              </div>
+              <div className="grid min-w-0 content-start gap-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="grid gap-0.5">
                   <p className="flex items-center gap-2 font-semibold">
@@ -137,10 +157,10 @@ export function CandidatesPanel({ offerId, candidates, canEdit }: { offerId: str
                       </span>
                     )}
                   </p>
+                  {c.price_text && <p className="text-lg font-semibold leading-tight tabular">{c.price_text}</p>}
                   <p className="text-sm text-muted-foreground">
                     {c.ads_count != null ? `${c.ads_count} anúncios no criativo` : "Anúncios não informados"}
                     {c.active_since && `, ativo desde ${formatDate(c.active_since)}`}
-                    {c.price_text && `, ${c.price_text}`}
                   </p>
                 </div>
                 <span className="text-sm font-medium tabular" title="Pontuação pelos sinais de escala (0 a 100)">
@@ -173,7 +193,7 @@ export function CandidatesPanel({ offerId, candidates, canEdit }: { offerId: str
                 {c.landing_url && (
                   <Button variant="ghost" size="sm" asChild>
                     <a href={c.landing_url} target="_blank" rel="noopener noreferrer nofollow">
-                      <ExternalLink aria-hidden="true" /> Landing page
+                      <ExternalLink aria-hidden="true" /> <span translate="no">{siteName(c.landing_url)}</span>
                     </a>
                   </Button>
                 )}
@@ -202,6 +222,7 @@ export function CandidatesPanel({ offerId, candidates, canEdit }: { offerId: str
                     }}
                   />
                 )}
+              </div>
               </div>
             </li>
           ))}

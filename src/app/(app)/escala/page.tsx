@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ExternalLink, Radar, Rocket } from "lucide-react";
+import { Download, ExternalLink, Globe, ImageOff, Radar, Rocket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { requirePermission } from "@/lib/auth/dal";
 import { siteUrl } from "@/lib/escala";
@@ -36,6 +36,11 @@ export default async function EscalaPage() {
                 <Radar aria-hidden="true" /> Radar
               </Link>
             </Button>
+            <Button variant="outline" asChild>
+              <Link href="/escala/instalar">
+                <Download aria-hidden="true" /> Instalar no computador
+              </Link>
+            </Button>
             {canEdit && (
               <>
                 <SkillConnect keys={keys} siteUrl={site} />
@@ -67,7 +72,17 @@ export default async function EscalaPage() {
             </p>
             <ul className="divide-y rounded-lg border bg-surface">
               {offers.map((o) => (
-                <li key={o.id} className="grid gap-2 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6">
+                <li key={o.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 p-4 sm:grid-cols-[4.5rem_minmax(0,1fr)_auto] sm:items-center sm:gap-x-6">
+                  <div className="row-span-2 aspect-[4/5] w-[4.5rem] overflow-hidden rounded-md bg-muted sm:row-span-1">
+                    {o.winner?.thumb_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- foto no armazenamento do Supabase
+                      <img src={o.winner.thumb_url} alt="" width={640} height={800} loading="lazy" decoding="async" className="size-full object-cover object-top" />
+                    ) : (
+                      <span className="grid size-full place-items-center text-muted-foreground">
+                        <ImageOff className="size-5" aria-hidden="true" />
+                      </span>
+                    )}
+                  </div>
                   <div className="grid min-w-0 gap-1.5">
                     <Link href={`/escala/${o.id}`} className="truncate font-semibold hover:underline focus-visible:underline">
                       {o.name}
@@ -78,9 +93,24 @@ export default async function EscalaPage() {
                       {o.main_price_cents != null && `, ${formatBRL(o.main_price_cents)}`}
                       {o.upsell_price_cents != null && ` (popup ${formatBRL(o.upsell_price_cents)})`}
                     </p>
+                    {o.winner && (
+                      <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                        <span className="text-muted-foreground">Original:</span>
+                        {o.winner.price_text && <span className="font-medium tabular">{o.winner.price_text}</span>}
+                        {o.winner.landing_url && o.winner.landing_domain ? (
+                          <a href={o.winner.landing_url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-w-0 items-center gap-1 underline-offset-2 hover:underline">
+                            <Globe className="size-3.5 shrink-0" aria-hidden="true" />
+                            <span className="truncate" translate="no">{o.winner.landing_domain}</span>
+                            <span className="sr-only">(abre o site da oferta original)</span>
+                          </a>
+                        ) : (
+                          <span className="text-muted-foreground">{o.winner.advertiser}</span>
+                        )}
+                      </p>
+                    )}
                     <StageRail stage={o.stage} compact />
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground sm:justify-end">
+                  <div className="col-start-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground sm:col-start-3 sm:justify-end">
                     <span>{o.candidates === 1 ? "1 minerada" : `${o.candidates} mineradas`}</span>
                     <span>{o.creatives === 1 ? "1 criativo" : `${o.creatives} criativos`}</span>
                     {o.published ? (

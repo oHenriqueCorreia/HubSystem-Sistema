@@ -22,6 +22,11 @@ Uso:
   hub.py publicar <id> | hub.py despublicar <id>
   hub.py radar enviar rodada.json                    (varredura: {paises, termos, observacoes, itens: [...]})
   hub.py radar ver [--dias 14]                       (o que o radar já viu, para pular repetidos)
+  hub.py radar fila [--hora 8]                       (pega o próximo pedido de busca do sistema, ou {"pedido": null})
+  hub.py radar andamento <pedido> <passo> [itens.json] [--msg "texto"]
+                                                     (grava o passo e as ofertas; devolve o id de cada uma)
+  hub.py radar foto <item> <link-da-imagem|arquivo>  (foto do criativo, reduzida para JPEG)
+  hub.py radar fim <pedido> concluida|falhou [--msg "texto"] [--obs "cotações usadas"]
 
 Saída: JSON no terminal. Em erro, o código de saída é 1 e a mensagem diz o que falta.
 """
@@ -69,6 +74,46 @@ def api(method, path, body=None):
         fail(f"O sistema respondeu {e.code}: {json.dumps(detail, ensure_ascii=False)}")
     except urllib.error.URLError as e:
         fail(f"Sem conexão com {base}: {e.reason}")
+
+
+AGENT_NAME = f"Claude ({os.environ.get('COMPUTERNAME') or os.environ.get('HOSTNAME') or 'computador'})"[:80]
+PHOTO_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+
+def send_radar_photo(item_id, source):
+    """Baixa a imagem do criativo (link ou arquivo), reduz para JPEG e grava no sistema."""
+    try:
+        if source.startswith("http"):
+            req = urllib.request.Request(source, headers={"User-Agent": PHOTO_UA})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read(8_000_000)
+        else:
+            raw = Path(source).read_bytes()
+    except Exception as e:
+        print(f"  foto não baixou: {e}", file=sys.stderr)
+        return False
+    data, ctype = raw, "image/jpeg"
+    try:
+        import io
+        from PIL import Image
+
+        img = Image.open(io.BytesIO(raw)).convert("RGB")
+        img.thumbnail((640, 800))
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=82, optimize=True)
+        data = buf.getvalue()
+    except Exception:
+        ctype = mimetypes.guess_type(source)[0] or "image/jpeg"
+    base, token = config()
+    req = urllib.request.Request(f"{base}/api/escala/v1/radar/itens/{item_id}/foto", data=data, method="PUT")
+    req.add_header("Authorization", f"Bearer {token}")
+    req.add_header("Content-Type", ctype)
+    try:
+        with urllib.request.urlopen(req, timeout=120):
+            return True
+    except urllib.error.HTTPError as e:
+        print(f"  foto recusada: {e.code} {e.read()[:200]!r}", file=sys.stderr)
+        return False
 
 
 def content_type(path):
@@ -253,8 +298,34 @@ def main(argv):
         elif sub == "ver":
             dias = opt(args, "--dias", "14")
             out = api("GET", f"/radar?dias={int(dias)}")
+        elif sub == "fila":
+            # Avisa o sistema que o Claude está conferindo a fila (e cria a rodada do dia
+            # depois da hora marcada) e pega o próximo pedido de busca, se houver.
+            hora = opt(args, "--hora", "8")
+            sinal = api("POST", "/coletor/sinal", {"nome": AGENT_NAME, "versao": "skill", "buscando": False, "hora": int(hora) if hora.isdigit() else None})
+            pedido = api("POST", "/coletor/pedidos/proximo", {"coletor": sinal["coletor"]})
+            out = pedido or {"pedido": None}
+        elif sub == "andamento" and len(args) >= 3:
+            # hub radar andamento <pedido> <passo> [itens.json] [--msg "texto"]
+            pedido, passo = args[1], int(args[2])
+            msg = opt(args, "--msg", "")
+            rest = [a for a in args[3:] if a and not a.startswith("--")]
+            itens = json.loads(Path(rest[0]).read_text(encoding="utf-8")) if rest else []
+            api("POST", "/coletor/sinal", {"nome": AGENT_NAME, "versao": "skill", "buscando": True})
+            out = api("POST", f"/coletor/pedidos/{pedido}/andamento", {"passo": passo, "mensagem": msg, "itens": itens})
+        elif sub == "foto" and len(args) >= 3:
+            # hub radar foto <id da oferta no radar> <link da imagem ou arquivo>
+            out = {"ok": send_radar_photo(args[1], args[2])}
+        elif sub == "fim" and len(args) >= 3:
+            # hub radar fim <pedido> concluida|falhou [--msg "texto"] [--obs "cotações usadas"]
+            out = api("POST", f"/coletor/pedidos/{args[1]}/fim", {"status": args[2], "mensagem": opt(args, "--msg", ""), "observacoes": opt(args, "--obs", "")})
+            api("POST", "/coletor/sinal", {"nome": AGENT_NAME, "versao": "skill", "buscando": False})
         else:
-            fail("Use: hub radar enviar rodada.json | hub radar ver [--dias 14]")
+            fail(
+                "Use: hub radar enviar rodada.json | hub radar ver [--dias 14] | hub radar fila"
+                " | hub radar andamento <pedido> <passo> [itens.json] [--msg texto]"
+                " | hub radar foto <item> <link-ou-arquivo> | hub radar fim <pedido> concluida|falhou [--msg texto] [--obs texto]"
+            )
     elif cmd in ("publicar", "despublicar"):
         out = api("PATCH", f"/ofertas/{args[0]}", {"published": cmd == "publicar"})
     else:

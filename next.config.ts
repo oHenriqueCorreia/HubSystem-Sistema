@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
   logging: { serverFunctions: false },
   // Importação envia lotes de até 1.000 linhas por chamada.
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
+  // O kit "HubSystem no computador" é montado em .zip na hora do download, a partir destes arquivos.
+  outputFileTracingIncludes: {
+    "/escala/instalar/kit": ["./tools/hub-local/**/*", "./tools/escala-kit/**/*", "./scripts/prospectador/bridge.py", "./scripts/prospectador/compose.hub.yml", "./scripts/prospectador/install.ps1"],
+  },
   turbopack: {
     rules: {
       "*.css": {

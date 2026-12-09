@@ -516,7 +516,7 @@ function detail(connection: Connection, state: Status["state"] | undefined, isPh
   if (connection === "offline") {
     return isPhone
       ? "Abra esta página no computador para buscar empresas. Os leads já importados ficam disponíveis aqui no celular."
-      : "Clique em Ligar prospectador e permita abrir o aplicativo. Se o navegador pedir acesso à rede local, permita também.";
+      : "Clique em Ligar prospectador e permita abrir o aplicativo. Se o navegador pedir acesso à rede local, permita também. Ainda não instalou? Baixe o kit em Escala → Instalar no computador.";
   }
   if (state === "iniciando") return "O Docker pode levar até 3 minutos para abrir. Pode continuar preenchendo a busca.";
   if (state === "parando") return "Seus resultados continuam salvos no computador.";

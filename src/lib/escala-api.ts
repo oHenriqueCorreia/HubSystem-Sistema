@@ -22,10 +22,10 @@ export async function readJson(request: Request): Promise<{ ok: true; data: unkn
   }
 }
 
-export async function requireSkill(request: Request): Promise<{ ok: true; orgId: string } | { ok: false; response: Response }> {
+export async function requireSkill(request: Request): Promise<{ ok: true; orgId: string; keyId: string } | { ok: false; response: Response }> {
   const auth = await authenticateSkill(request);
   if (!auth) return { ok: false, response: apiError(401, "chave_invalida", { dica: "Gere uma chave em Escala → Conectar a skill e grave em ~/.claude/escala/config.json." }) };
-  return { ok: true, orgId: auth.orgId };
+  return { ok: true, orgId: auth.orgId, keyId: auth.keyId };
 }
 
 export function zodIssues(error: z.ZodError) {
