@@ -172,7 +172,7 @@ export async function radarTodo(orgId: string, now: Date = new Date()) {
   const cols = "id, advertiser, country, niche, library_url, page_url, landing_url, ads_count, thumb_path, status, checked_at, source";
   const [{ data: follow }, { data: photos }] = await Promise.all([
     admin.from("escala_radar_items").select(cols).eq("organization_id", orgId).eq("status", "acompanhando").or(`checked_at.is.null,checked_at.lt.${stale}`).order("checked_at", { ascending: true, nullsFirst: true }).limit(40),
-    admin.from("escala_radar_items").select(cols).eq("organization_id", orgId).is("thumb_path", null).neq("status", "descartado").gte("last_seen_at", recent).not("library_url", "is", null).order("score", { ascending: false }).limit(40),
+    admin.from("escala_radar_items").select(cols).eq("organization_id", orgId).is("thumb_path", null).neq("status", "descartado").gt("ads_count", 0).gte("last_seen_at", recent).not("library_url", "is", null).order("score", { ascending: false }).limit(40),
   ]);
   const view = (r: Record<string, unknown>, motivo: string[]) => ({
     id: r.id,

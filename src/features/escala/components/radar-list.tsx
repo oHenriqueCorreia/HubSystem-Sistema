@@ -107,7 +107,7 @@ function RadarRow({ item, canEdit, rank }: { item: RadarItem; canEdit: boolean; 
           <div className="grid size-full place-items-center p-6 text-center text-sm text-muted-foreground">
             <span>
               <ImageOff className="mx-auto mb-2 size-6" aria-hidden="true" />
-              Sem foto do criativo ainda. A próxima busca traz.
+              {item.ads_count === 0 ? "O anúncio saiu do ar na Biblioteca." : "Sem foto do criativo ainda. O Claude completa na próxima conferida."}
             </span>
           </div>
         )}
