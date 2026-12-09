@@ -131,7 +131,7 @@ export function RadarSearch({ initialJob, initialCollectors, canEdit }: { initia
                 {online.status === "buscando" ? "O Claude está buscando agora" : `O Claude conferiu os pedidos ${now - new Date(online.last_seen_at).getTime() < 60_000 ? "agora mesmo" : formatRelative(online.last_seen_at)}`}. Ele confere a cada {AGENT_CHECK_MINUTES} minutos.
               </>
             ) : collectors.length ? (
-              <>O Claude não confere os pedidos desde {formatRelative(collectors[0].last_seen_at)}. Deixe o computador ligado com o app do Claude aberto.</>
+              <>A última conferida do Claude foi {formatRelative(collectors[0].last_seen_at)}. Deixe o computador ligado com o app do Claude aberto.</>
             ) : (
               <>
                 O Claude ainda não está conectado ao Radar.{" "}

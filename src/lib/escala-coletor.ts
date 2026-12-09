@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createRadarRun, finishRadarRun, ingestRadarItems, type RadarItemWithText } from "@/lib/escala-radar";
 import { buildPlan, scheduledCountries, scheduledNiches, THUMB_TYPES, type PlanStep } from "@/domain/escala-coletor";
+import { hasOwnSite, landingDomain, radarScore } from "@/domain/escala-radar";
 
 // Agente do Radar (skill /escala do Claude): sinal, fila de buscas, andamento e fotos.
 
@@ -152,5 +153,102 @@ export async function saveRadarThumb(orgId: string, itemId: string, contentType:
   if (error) return "erro";
   if (item.thumb_path && item.thumb_path !== path) await admin.storage.from("escala").remove([item.thumb_path as string]);
   await admin.from("escala_radar_items").update({ thumb_path: path }).eq("id", itemId);
+  return "ok";
+}
+
+// --- Acompanhamento e fotos que faltam ---------------------------------------
+
+/** Horas entre duas conferidas de uma oferta acompanhada. */
+const CHECK_EVERY_HOURS = 20;
+
+/**
+ * O que o Claude precisa conferir agora: ofertas acompanhadas sem contagem há
+ * mais de 20 horas e ofertas recentes ainda sem foto do criativo.
+ */
+export async function radarTodo(orgId: string, now: Date = new Date()) {
+  const admin = createAdminClient();
+  const stale = new Date(now.getTime() - CHECK_EVERY_HOURS * 3_600_000).toISOString();
+  const recent = new Date(now.getTime() - 14 * 86_400_000).toISOString();
+  const cols = "id, advertiser, country, niche, library_url, page_url, landing_url, ads_count, thumb_path, status, checked_at, source";
+  const [{ data: follow }, { data: photos }] = await Promise.all([
+    admin.from("escala_radar_items").select(cols).eq("organization_id", orgId).eq("status", "acompanhando").or(`checked_at.is.null,checked_at.lt.${stale}`).order("checked_at", { ascending: true, nullsFirst: true }).limit(40),
+    admin.from("escala_radar_items").select(cols).eq("organization_id", orgId).is("thumb_path", null).neq("status", "descartado").gte("last_seen_at", recent).not("library_url", "is", null).order("score", { ascending: false }).limit(40),
+  ]);
+  const view = (r: Record<string, unknown>, motivo: string[]) => ({
+    id: r.id,
+    anunciante: r.advertiser,
+    pais: r.country,
+    nicho: r.niche,
+    biblioteca: r.library_url,
+    pagina: r.page_url,
+    landing: r.landing_url,
+    anuncios: r.ads_count,
+    manual: r.source === "manual",
+    fazer: motivo,
+  });
+  const out = new Map<string, ReturnType<typeof view>>();
+  for (const r of follow ?? []) out.set(r.id as string, view(r, r.thumb_path ? ["contar"] : ["contar", "foto"]));
+  for (const r of photos ?? []) if (!out.has(r.id as string)) out.set(r.id as string, view(r, ["foto"]));
+  return [...out.values()];
+}
+
+export type CountInput = {
+  anuncios_criativo: number | null;
+  anuncios_pagina: number | null;
+  anunciante?: string;
+  landing?: string | null;
+  pagina?: string | null;
+  biblioteca?: string | null;
+  ativo_desde?: string | null;
+  preco_texto?: string;
+  moeda?: string;
+  preco_brl?: number | null;
+  gancho?: string;
+  resumo?: string;
+  texto_anuncio?: string;
+  formato?: string;
+};
+
+/** Grava uma conferida de uma oferta: nova contagem de anúncios (e o que mais o Claude leu). */
+export async function recordCount(orgId: string, itemId: string, c: CountInput, now: Date = new Date()): Promise<"ok" | "not_found"> {
+  if (!/^[0-9a-f-]{36}$/i.test(itemId)) return "not_found";
+  const admin = createAdminClient();
+  const { data: item } = await admin.from("escala_radar_items").select("*").eq("id", itemId).eq("organization_id", orgId).maybeSingle();
+  if (!item) return "not_found";
+  const ads = c.anuncios_criativo ?? (item.ads_count as number | null);
+  const pageAds = c.anuncios_pagina ?? (item.page_ads as number | null);
+  const landing = c.landing || (item.landing_url as string | null);
+  const price = c.preco_brl == null ? (item.price_brl_cents as number | null) : Math.round(c.preco_brl * 100);
+  const activeSince = c.ativo_desde || (item.active_since as string | null);
+  const patch: Record<string, unknown> = {
+    ads_count: ads,
+    page_ads: pageAds,
+    prev_ads_count: c.anuncios_criativo != null ? item.ads_count : item.prev_ads_count,
+    peak_ads_count: Math.max(ads ?? 0, (item.peak_ads_count as number | null) ?? 0) || null,
+    checked_at: now.toISOString(),
+    landing_url: landing,
+    landing_domain: hasOwnSite(landing) ? landingDomain(landing) : null,
+    active_since: activeSince,
+    price_brl_cents: price,
+    score: radarScore({ ads_count: ads, page_ads: pageAds, active_since: activeSince, prev_ads_count: item.ads_count as number | null, price_brl_cents: price, landing_url: landing }, now),
+  };
+  const text = (k: keyof CountInput, col: string, max: number) => {
+    const v = c[k];
+    if (typeof v === "string" && v.trim()) patch[col] = v.trim().slice(0, max);
+  };
+  text("anunciante", "advertiser", 160);
+  text("pagina", "page_url", 1000);
+  text("biblioteca", "library_url", 1000);
+  text("preco_texto", "price_text", 200);
+  text("moeda", "currency", 3);
+  text("gancho", "hook", 500);
+  text("resumo", "summary", 2000);
+  text("texto_anuncio", "ad_text", 2000);
+  text("formato", "format", 200);
+  const { error } = await admin.from("escala_radar_items").update(patch).eq("id", itemId);
+  if (error) throw new Error("radar_count_update");
+  if (c.anuncios_criativo != null || c.anuncios_pagina != null) {
+    await admin.from("escala_radar_counts").insert({ organization_id: orgId, item_id: itemId, ads_count: c.anuncios_criativo, page_ads: c.anuncios_pagina, source: "conferida", captured_at: now.toISOString() });
+  }
   return "ok";
 }

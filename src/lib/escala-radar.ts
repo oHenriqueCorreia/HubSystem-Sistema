@@ -147,6 +147,12 @@ export async function ingestRadarItems(orgId: string, runId: string, input: Rada
     for (const r of data ?? []) ids.set(r.fingerprint as string, r.id as string);
   }
 
+  // Cada busca vira um ponto na linha do tempo de anúncios da oferta.
+  const counts = rows
+    .filter((r) => r.ads_count != null && ids.has(r.fingerprint))
+    .map((r) => ({ organization_id: orgId, item_id: ids.get(r.fingerprint)!, ads_count: r.ads_count, page_ads: r.page_ads, source: "busca", captured_at: nowIso }));
+  if (counts.length) await admin.from("escala_radar_counts").insert(counts);
+
   const byIndex: (string | null)[] = input.map(() => null);
   for (const [fp, { indexes }] of items) for (const i of indexes) byIndex[i] = ids.get(fp) ?? null;
   return { ids: byIndex, seen: rows.length, fresh: rows.filter((r) => !existing.has(r.fingerprint)).length };
@@ -188,7 +194,7 @@ export async function finishRadarRun(orgId: string, runId: string, notes?: strin
       p_kind: "escala_radar",
       p_title: title,
       p_body: body,
-      p_href: "/escala/radar?periodo=hoje",
+      p_href: "/escala?periodo=hoje",
       p_key: `radar:${runId}`,
     });
     avisadas = typeof data === "number" ? data : 0;

@@ -1,16 +1,17 @@
 "use client";
 
 import { useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDownRight, ArrowUpRight, Eye, EyeOff, Globe, ImageOff, Library, LoaderCircle, MoreHorizontal, Rocket, Sparkles } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Bookmark, BookmarkCheck, Globe, ImageOff, Library, LoaderCircle, MoreHorizontal, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { formatBRL } from "@/domain/shared/money";
-import { adsTrend, RADAR_COUNTRIES, RADAR_STATUS } from "@/domain/escala-radar";
-import { radarToOffer, setRadarStatus } from "../radar-actions";
+import { adsTrend, RADAR_COUNTRIES } from "@/domain/escala-radar";
+import { followTimeline, followVerdict } from "@/domain/escala-coletor";
+import { formatRelative } from "@/domain/shared/dates";
+import { setRadarStatus } from "../radar-actions";
 import type { RadarItem } from "../radar-queries";
 
 function daysRunning(since: string | null): number | null {
@@ -41,6 +42,40 @@ function Trend({ item }: { item: RadarItem }) {
   );
 }
 
+const VERDICT = {
+  subindo: { label: "Subindo: vale olhar para escalar", cls: "bg-success/15 text-success" },
+  parada: { label: "Parada desde que salvou", cls: "bg-muted text-muted-foreground" },
+  caindo: { label: "Perdendo anúncios", cls: "bg-muted text-muted-foreground" },
+  cedo: { label: "Juntando dados", cls: "bg-muted text-muted-foreground" },
+} as const;
+
+/** Quantos anúncios a oferta tinha ao ser salva e depois de 1, 3 e 6 dias. */
+function FollowTimeline({ item }: { item: RadarItem }) {
+  if (!item.followed_at) return null;
+  const marks = followTimeline(item.followed_at, item.counts);
+  const verdict = VERDICT[followVerdict(marks)];
+  return (
+    <div className="grid gap-1.5 rounded-md border bg-muted/30 p-2">
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <span className="text-xs text-muted-foreground">Salva {formatRelative(item.followed_at)}</span>
+        <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", verdict.cls)}>{verdict.label}</span>
+      </div>
+      <ol className="grid grid-cols-4 gap-1 text-center" aria-label="Anúncios no mesmo criativo desde que a oferta foi salva">
+        {marks.map((m) => (
+          <li key={m.day} className="grid gap-0.5 rounded bg-surface px-1 py-1">
+            <span className="text-[0.7rem] text-muted-foreground">{m.day === 0 ? "Ao salvar" : m.day === 1 ? "1 dia" : `${m.day} dias`}</span>
+            <span className="text-sm font-semibold tabular">{m.ads ?? (m.due ? "—" : "…")}</span>
+            <span className={cn("text-[0.7rem] tabular", m.delta != null && m.delta > 0 ? "font-medium text-success" : "text-muted-foreground")}>
+              {m.delta == null ? (m.day === 0 ? "base" : m.due ? "sem contagem" : "aguardando") : m.delta === 0 ? "igual" : `${m.delta > 0 ? "+" : "−"}${Math.abs(m.delta)}`}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {item.checked_at && <span className="text-[0.7rem] text-muted-foreground">Última conferida {formatRelative(item.checked_at)}</span>}
+    </div>
+  );
+}
+
 function RadarRow({ item, canEdit, rank }: { item: RadarItem; canEdit: boolean; rank: number }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -52,15 +87,6 @@ function RadarRow({ item, canEdit, rank }: { item: RadarItem; canEdit: boolean; 
       if (!res.ok) return void toast.error(res.message);
       toast.success(res.message);
       router.refresh();
-    });
-  }
-
-  function toOffer() {
-    startTransition(async () => {
-      const res = await radarToOffer({ id: item.id });
-      if (!res.ok) return void toast.error(res.message);
-      toast.success(res.message);
-      router.push(`/escala/${res.data.id}?aba=mineracao`);
     });
   }
 
@@ -109,11 +135,7 @@ function RadarRow({ item, canEdit, rank }: { item: RadarItem; canEdit: boolean; 
           <div className="flex flex-wrap gap-1">
             <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{RADAR_COUNTRIES[item.country] ?? item.country}</span>
             {item.niche && <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{item.niche}</span>}
-            {item.status !== "novo" && (
-              <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", item.status === "acompanhando" ? "bg-signal-soft text-signal" : "bg-muted text-muted-foreground")}>
-                {RADAR_STATUS[item.status]}
-              </span>
-            )}
+            {item.source === "manual" && <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">salva pelo link</span>}
           </div>
         </div>
 
@@ -154,20 +176,19 @@ function RadarRow({ item, canEdit, rank }: { item: RadarItem; canEdit: boolean; 
 
         {(item.hook || item.summary || item.ad_text) && <p className="line-clamp-3 text-sm text-muted-foreground">{item.hook ? `“${item.hook}”` : item.summary || item.ad_text}</p>}
 
+        {item.status === "acompanhando" && <FollowTimeline item={item} />}
+
         <div className="mt-auto flex flex-wrap gap-1 pt-1">
-          {item.offer_id ? (
-            <Button variant="outline" size="sm" asChild>
-              <Link href={`/escala/${item.offer_id}`}>
-                <Rocket aria-hidden="true" /> Abrir oferta
-              </Link>
-            </Button>
-          ) : (
-            canEdit && (
-              <Button variant="outline" size="sm" onClick={toOffer} disabled={pending}>
-                {pending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Rocket aria-hidden="true" />} Remodelar
+          {canEdit &&
+            (item.status === "acompanhando" ? (
+              <Button variant="outline" size="sm" onClick={() => status("novo")} disabled={pending} aria-label={`Tirar ${item.advertiser} das salvas`}>
+                {pending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <BookmarkCheck aria-hidden="true" />} Salva
               </Button>
-            )
-          )}
+            ) : (
+              <Button size="sm" onClick={() => status("acompanhando")} disabled={pending}>
+                {pending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Bookmark aria-hidden="true" />} Salvar
+              </Button>
+            ))}
           {item.library_url && (
             <Button variant="ghost" size="sm" asChild>
               <a href={item.library_url} target="_blank" rel="noopener noreferrer nofollow">
@@ -175,7 +196,7 @@ function RadarRow({ item, canEdit, rank }: { item: RadarItem; canEdit: boolean; 
               </a>
             </Button>
           )}
-          {canEdit && !item.offer_id && (
+          {canEdit && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="sm" aria-label={`Mais ações para ${item.advertiser}`} disabled={pending}>
@@ -183,17 +204,8 @@ function RadarRow({ item, canEdit, rank }: { item: RadarItem; canEdit: boolean; 
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {item.status === "acompanhando" ? (
-                  <DropdownMenuItem onSelect={() => status("novo")}>
-                    <EyeOff aria-hidden="true" /> Parar de acompanhar
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem onSelect={() => status("acompanhando")}>
-                    <Eye aria-hidden="true" /> Acompanhar
-                  </DropdownMenuItem>
-                )}
                 {item.status === "descartado" ? (
-                  <DropdownMenuItem onSelect={() => status("novo")}>Restaurar</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => status("novo")}>Voltar para as encontradas</DropdownMenuItem>
                 ) : (
                   <DropdownMenuItem onSelect={() => status("descartado")}>Descartar</DropdownMenuItem>
                 )}
@@ -208,7 +220,7 @@ function RadarRow({ item, canEdit, rank }: { item: RadarItem; canEdit: boolean; 
 
 export function RadarList({ items, canEdit }: { items: RadarItem[]; canEdit: boolean }) {
   return (
-    <ol className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-label="Ofertas escaladas, da mais forte para a mais fraca">
+    <ol className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-label="Ofertas">
       {items.map((item, i) => (
         <RadarRow key={item.id} item={item} canEdit={canEdit} rank={i + 1} />
       ))}

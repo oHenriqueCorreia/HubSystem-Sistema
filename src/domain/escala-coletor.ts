@@ -128,3 +128,60 @@ export const jobFinishSchema = z.object({
 /** Fotos: JPEG, PNG ou WebP de até 1,5 MB. */
 export const THUMB_MAX_BYTES = 1_500_000;
 export const THUMB_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
+
+/** Conferida de uma oferta acompanhada: contagem e, se o Claude viu, os dados que faltavam. */
+export const countSchema = z.object({
+  anuncios_criativo: z.number().int().min(0).max(100_000).nullable().default(null),
+  anuncios_pagina: z.number().int().min(0).max(100_000).nullable().default(null),
+  anunciante: z.string().trim().max(160).optional(),
+  landing: z.string().trim().max(1000).regex(/^https?:\/\/\S+$/).nullable().optional(),
+  pagina: z.string().trim().max(1000).regex(/^https:\/\/\S+$/).nullable().optional(),
+  biblioteca: z.string().trim().max(1000).regex(/^https:\/\/(www\.)?facebook\.com\/ads\/library\/\S*$/).nullable().optional(),
+  ativo_desde: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  preco_texto: z.string().trim().max(200).optional(),
+  moeda: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
+  preco_brl: z.number().min(0).max(1_000_000).nullable().optional(),
+  gancho: z.string().trim().max(500).optional(),
+  resumo: z.string().trim().max(2000).optional(),
+  texto_anuncio: z.string().trim().max(2000).optional(),
+  formato: z.string().trim().max(200).optional(),
+});
+
+/** Marcos da linha do tempo de uma oferta acompanhada (dias depois de salvar). */
+export const FOLLOW_MARKS = [0, 1, 3, 6] as const;
+
+export type CountPoint = { ads_count: number | null; captured_at: string };
+export type FollowMark = { day: number; due: boolean; ads: number | null; at: string | null; delta: number | null };
+
+/**
+ * Linha do tempo de anúncios desde que a oferta foi salva: para cada marco
+ * (dia 0, 1, 3 e 6), a primeira contagem a partir dele (com 6 horas de folga,
+ * porque o Claude confere uma vez por dia em horários que variam). O dia 0 usa
+ * a última contagem até o momento de salvar, ou a primeira depois.
+ */
+export function followTimeline(followedAt: string, points: CountPoint[], now: Date = new Date()): FollowMark[] {
+  const start = new Date(followedAt).getTime();
+  const pts = points
+    .filter((p) => p.ads_count != null)
+    .map((p) => ({ ads: p.ads_count as number, t: new Date(p.captured_at).getTime(), at: p.captured_at }))
+    .sort((a, b) => a.t - b.t);
+  const before = pts.filter((p) => p.t <= start).at(-1);
+  const base = before ?? pts.find((p) => p.t > start) ?? null;
+  return FOLLOW_MARKS.map((day) => {
+    if (day === 0) return { day, due: true, ads: base?.ads ?? null, at: base?.at ?? null, delta: null };
+    const target = start + day * 86_400_000 - 6 * 3_600_000;
+    const due = now.getTime() >= target;
+    const hit = pts.find((p) => p.t >= target && p.t <= target + 2 * 86_400_000) ?? null;
+    return { day, due, ads: hit?.ads ?? null, at: hit?.at ?? null, delta: hit && base ? hit.ads - base.ads : null };
+  });
+}
+
+/** Leitura simples do crescimento: vale escalar se subiu bem desde que foi salva. */
+export function followVerdict(marks: FollowMark[]): "subindo" | "parada" | "caindo" | "cedo" {
+  const last = [...marks].reverse().find((m) => m.day > 0 && m.ads != null && m.delta != null);
+  if (!last) return "cedo";
+  const base = marks[0].ads ?? 0;
+  if (last.delta! > 0 && last.delta! >= Math.max(2, Math.round(base * 0.2))) return "subindo";
+  if (last.delta! < 0) return "caindo";
+  return "parada";
+}

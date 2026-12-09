@@ -23,6 +23,11 @@ export type RadarItem = {
   thumb_url: string | null;
   ad_text: string;
   updated_at: string;
+  followed_at: string | null;
+  checked_at: string | null;
+  source: "radar" | "manual";
+  /** Contagens de anúncios ao longo do tempo (só das salvas). */
+  counts: { ads_count: number | null; captured_at: string }[];
   format: string;
   hook: string;
   summary: string;
@@ -38,7 +43,12 @@ export type RadarItem = {
 export type RadarRun = { id: string; countries: string[]; terms: string[]; found: number; new_count: number; notes: string; created_at: string };
 
 
+/** Abas da Escala: as que o Radar encontrou, as salvas para acompanhar e as descartadas. */
+export type RadarTab = "encontradas" | "salvas" | "descartadas";
+const TAB_STATUS: Record<RadarTab, RadarStatus[]> = { encontradas: ["novo"], salvas: ["acompanhando"], descartadas: ["descartado"] };
+
 export type RadarFilters = {
+  aba: RadarTab;
   periodo: RadarPeriod;
   pais: RadarCountry | null;
   nicho: string | null;
@@ -55,30 +65,47 @@ export function parseRadarFilters(sp: Record<string, string | string[] | undefin
   const periodo = one("periodo") in RADAR_PERIODS ? (one("periodo") as RadarPeriod) : "semana";
   const pais = (RADAR_COUNTRY_CODES as string[]).includes(one("pais")) ? (one("pais") as RadarCountry) : null;
   const status = ["novo", "acompanhando", "descartado", "virou_oferta"].includes(one("status")) ? (one("status") as RadarStatus) : "ativas";
+  const aba = (["encontradas", "salvas", "descartadas"] as const).find((a) => a === one("aba")) ?? "encontradas";
   const nicho = one("nicho").trim().toLowerCase().slice(0, 80) || null;
   // Low ticket e site próprio vêm ligados: é o foco do radar.
-  return { periodo, pais, nicho, status, low: one("low") !== "0", site: one("site") !== "0", novas: one("novas") === "1" };
+  return { aba, periodo, pais, nicho, status, low: one("low") !== "0", site: one("site") !== "0", novas: one("novas") === "1" };
 }
 
 export async function listRadar(f: RadarFilters) {
   const supabase = await createClient();
   const since = new Date(Date.now() - PERIOD_DAYS[f.periodo] * 86_400_000).toISOString();
-  let q = supabase.from("escala_radar_items").select("*").gte("last_seen_at", since).order("score", { ascending: false }).order("ads_count", { ascending: false, nullsFirst: false }).limit(200);
+  const saved = f.aba === "salvas";
+  let q = supabase.from("escala_radar_items").select("*").in("status", TAB_STATUS[f.aba]).limit(200);
+  // As salvas aparecem todas (o acompanhamento não depende de a oferta voltar numa busca), da mais recente.
+  if (saved) q = q.order("followed_at", { ascending: false, nullsFirst: false });
+  else q = q.gte("last_seen_at", since).order("score", { ascending: false }).order("ads_count", { ascending: false, nullsFirst: false });
   if (f.pais) q = q.eq("country", f.pais);
   if (f.nicho) q = q.eq("niche", f.nicho);
-  if (f.status === "ativas") q = q.in("status", ["novo", "acompanhando"]);
-  else q = q.eq("status", f.status);
-  // Sem preço encontrado continua aparecendo (o card avisa); fora fica só o que passa de R$ 50.
-  if (f.low) q = q.or(`price_brl_cents.is.null,price_brl_cents.lte.${LOW_TICKET_MAX_BRL_CENTS}`);
-  if (f.site) q = q.not("landing_domain", "is", null);
-  if (f.novas) q = q.gte("first_seen_at", since);
-  const [{ data: items }, { data: runs }, { data: niches }] = await Promise.all([
+  if (!saved) {
+    // Sem preço encontrado continua aparecendo (o card avisa); fora fica só o que passa de R$ 50.
+    if (f.low) q = q.or(`price_brl_cents.is.null,price_brl_cents.lte.${LOW_TICKET_MAX_BRL_CENTS}`);
+    if (f.site) q = q.not("landing_domain", "is", null);
+    if (f.novas) q = q.gte("first_seen_at", since);
+  }
+  const [{ data: items }, { data: runs }, { data: niches }, { count: savedCount }] = await Promise.all([
     q,
     supabase.from("escala_radar_runs").select("*").order("created_at", { ascending: false }).limit(7),
     supabase.from("escala_radar_items").select("niche").neq("niche", "").order("niche").limit(1000),
+    supabase.from("escala_radar_items").select("id", { count: "exact", head: true }).eq("status", "acompanhando"),
   ]);
+  const list = (items ?? []) as Omit<RadarItem, "counts" | "thumb_url">[];
+  const counts = new Map<string, RadarItem["counts"]>();
+  if (saved && list.length) {
+    const { data } = await supabase.from("escala_radar_counts").select("item_id, ads_count, captured_at").in("item_id", list.map((i) => i.id)).order("captured_at").limit(5000);
+    for (const c of data ?? []) {
+      const arr = counts.get(c.item_id as string) ?? [];
+      arr.push({ ads_count: c.ads_count as number | null, captured_at: c.captured_at as string });
+      counts.set(c.item_id as string, arr);
+    }
+  }
   return {
-    items: ((items ?? []) as RadarItem[]).map((i) => ({ ...i, thumb_url: i.thumb_path ? `${publicFileUrl(publicEnv.NEXT_PUBLIC_SUPABASE_URL, i.thumb_path)}?v=${encodeURIComponent(i.updated_at)}` : null })),
+    savedCount: savedCount ?? 0,
+    items: list.map((i) => ({ ...i, counts: counts.get(i.id) ?? [], thumb_url: i.thumb_path ? `${publicFileUrl(publicEnv.NEXT_PUBLIC_SUPABASE_URL, i.thumb_path)}?v=${encodeURIComponent(i.updated_at)}` : null })),
     runs: (runs ?? []) as RadarRun[],
     niches: [...new Set((niches ?? []).map((n) => n.niche as string))],
   };

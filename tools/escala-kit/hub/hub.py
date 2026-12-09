@@ -26,6 +26,9 @@ Uso:
   hub.py radar andamento <pedido> <passo> [itens.json] [--msg "texto"]
                                                      (grava o passo e as ofertas; devolve o id de cada uma)
   hub.py radar foto <item> <link-da-imagem|arquivo>  (foto do criativo, reduzida para JPEG)
+  hub.py radar acompanhar                            (ofertas salvas para contar de novo e ofertas sem foto)
+  hub.py radar contagem <item> <anúncios> [--pagina N] [dados.json]
+                                                     (nova contagem; dados.json com anunciante, landing, preço…)
   hub.py radar fim <pedido> concluida|falhou [--msg "texto"] [--obs "cotações usadas"]
 
 Saída: JSON no terminal. Em erro, o código de saída é 1 e a mensagem diz o que falta.
@@ -313,6 +316,19 @@ def main(argv):
             itens = json.loads(Path(rest[0]).read_text(encoding="utf-8")) if rest else []
             api("POST", "/coletor/sinal", {"nome": AGENT_NAME, "versao": "skill", "buscando": True})
             out = api("POST", f"/coletor/pedidos/{pedido}/andamento", {"passo": passo, "mensagem": msg, "itens": itens})
+        elif sub == "acompanhar":
+            # O que conferir agora: ofertas salvas sem contagem há 20 h ("contar") e sem foto ("foto").
+            out = api("GET", "/radar/acompanhar")
+        elif sub == "contagem" and len(args) >= 3:
+            # hub radar contagem <item> <anúncios no criativo> [--pagina N] [dados.json]
+            item, n = args[1], args[2]
+            pagina = opt(args, "--pagina")
+            rest = [a for a in args[3:] if a and not a.startswith("--")]
+            body = json.loads(Path(rest[0]).read_text(encoding="utf-8")) if rest else {}
+            body["anuncios_criativo"] = int(n) if n.isdigit() else None
+            if pagina and pagina.isdigit():
+                body["anuncios_pagina"] = int(pagina)
+            out = api("POST", f"/radar/itens/{item}/contagem", body)
         elif sub == "foto" and len(args) >= 3:
             # hub radar foto <id da oferta no radar> <link da imagem ou arquivo>
             out = {"ok": send_radar_photo(args[1], args[2])}

@@ -82,14 +82,14 @@ Rode `hub ver <id>` e feche com:
 
 ## Modo radar (`/escala radar`)
 
-O Claude é o agente do Radar: as buscas são pedidas no sistema (botão **Buscar ofertas agora** em Escala → Radar, ou a rodada automática do dia) e ficam numa fila. Neste modo você pega o próximo pedido, faz as pesquisas e vai gravando o andamento, as ofertas e as fotos. Quem está no sistema vê tudo chegando ao vivo (pesquisa atual, quantas ofertas já achou).
+O Claude é o agente do Radar: as buscas são pedidas no sistema (botão **Buscar ofertas agora** na Escala, ou a rodada automática do dia) e ficam numa fila. Neste modo você pega o próximo pedido, faz as pesquisas e vai gravando o andamento, as ofertas e as fotos. Depois confere as ofertas que a equipe salvou, contando os anúncios de novo uma vez por dia. Quem está no sistema vê tudo chegando ao vivo (pesquisa atual, quantas ofertas já achou).
 
 Pode estar rodando sozinho, agendado, sem ninguém olhando: nunca pergunte nada ao usuário. Se algo travar (site pedindo login, aprovação de site, captcha), pule aquele item e siga. Não crie oferta, não gere arquivos no sistema além do Radar, não preencha formulários, não clique em comprar.
 
 ### 1. Pegar o pedido
 Rode `hub radar fila`.
 - Erro de chave: pare e escreva só "Radar parado: falta conectar a skill (Escala → Instalar no computador)".
-- `{"pedido": null}`: não há nada pedido. Escreva "Nada na fila do Radar." e pare. (A rodada do dia entra na fila sozinha depois das 8h, quando este comando roda.)
+- `{"pedido": null}`: não há busca pedida. Vá direto para o passo 4 (conferir as salvas). A rodada do dia entra na fila sozinha depois das 8h, quando este comando roda.
 - Com pedido: guarde `id`, `passos` (lista de `{pais, termo, nicho}`) e `feitos` (de onde continuar, quando um pedido foi interrompido).
 
 ### 2. Cada passo, a partir de `feitos`
@@ -141,8 +141,20 @@ Depois do último passo: `hub radar fim <id> concluida --obs "Cotações: 1 ARS 
 
 Depois rode `hub radar fila` mais uma vez: se houver outro pedido, faça também (no máximo 2 pedidos por vez).
 
-### 4. Resumo
-Escreva em português, curto: quantas ofertas viu e quantas novas (a resposta do `fim` traz `vistas`, `novas` e `destaques`) e as 5 mais fortes (anunciante, país, anúncios no criativo, preço). O link para ver tudo é `<hub_url>/escala/radar`.
+### 4. Conferir as ofertas salvas e completar fotos
+Depois dos pedidos (ou direto, quando a fila veio vazia), rode `hub radar acompanhar`. Ele lista ofertas com `fazer`:
+- `"contar"`: oferta salva pela equipe, sem contagem há mais de 20 horas. É o que mostra no sistema quanto ela subiu em 1, 3 e 6 dias, então não pule.
+- `"foto"`: oferta ainda sem a foto do criativo.
+
+Faça no máximo 15 por vez, as de `contar` primeiro. Para cada uma, abra o link `biblioteca` (o anúncio na Biblioteca de Anúncios; sem ele, use `pagina` ou `landing` para achar o anúncio pela busca do nome do anunciante) e rode o script do passo 2.3. O anúncio da oferta é o primeiro cartão (o mesmo `id` do link).
+- Para `contar`: `hub radar contagem <id> <anuncios> [dados.json]`, com `anuncios` = "N anúncios usam esse criativo" daquele cartão (1 se não aparecer). Se a oferta veio com `manual: true` ou faltam dados, mande em `dados.json` o que leu: `anunciante`, `landing`, `pagina`, `ativo_desde`, `preco_texto`, `moeda`, `preco_brl`, `gancho`, `formato`, `texto_anuncio` (preço lido no site, só para ler).
+- Para `foto`: `hub radar foto <id> "<link da imagem>"`.
+- Se o anúncio saiu do ar (a Biblioteca diz que não está mais ativo ou não acha), grave `hub radar contagem <id> 0`.
+
+Se a fila veio vazia e não havia nada para conferir, escreva só "Nada na fila do Radar." e pare.
+
+### 5. Resumo
+Escreva em português, curto: quantas ofertas viu e quantas novas, quantas salvas conferiu (e as que mais subiram) (a resposta do `fim` traz `vistas`, `novas` e `destaques`) e as 5 mais fortes (anunciante, país, anúncios no criativo, preço). O link para ver tudo é `<hub_url>/escala/radar`.
 
 ### Agendar (`/escala radar agendar`)
 Crie (ou atualize, se já existir) uma tarefa agendada local do Claude Code chamada "Radar Escala" que roda **a cada 30 minutos**, com o prompt: "Rode a skill escala com args radar e siga a seção Modo radar do começo ao fim. É uma rodada automática: não pergunte nada." Confirme e lembre que o computador precisa ficar ligado com o app do Claude aberto. Cada conferida sem pedido é rápida; a rodada do dia entra na fila sozinha depois das 8h.

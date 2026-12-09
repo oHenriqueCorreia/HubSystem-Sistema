@@ -97,8 +97,8 @@ export default async function InstalarPage() {
             <p>Quando o Claude conferir os pedidos pela primeira vez, ele aparece ao lado. A partir daí:</p>
             <ul className="grid list-disc gap-1 pl-5">
               <li>
-                <Link href="/escala/radar" className="text-foreground underline underline-offset-2">
-                  Escala → Radar
+                <Link href="/escala" className="text-foreground underline underline-offset-2">
+                  Escala
                 </Link>
                 : clique em Buscar ofertas agora e acompanhe o andamento.
               </li>

@@ -5,7 +5,8 @@ import { z } from "zod";
 import { defineAction } from "@/lib/actions";
 import { createClient } from "@/lib/supabase/server";
 import { fail, ok } from "@/domain/shared/result";
-import { slugify } from "@/domain/escala";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { RADAR_COUNTRY_CODES } from "@/domain/escala-radar";
 import { buildPlan, jobRequestSchema } from "@/domain/escala-coletor";
 import { radarLive } from "./radar-queries";
 
@@ -15,71 +16,79 @@ export const setRadarStatus = defineAction(
   { schema: z.object({ id, status: z.enum(["novo", "acompanhando", "descartado"]) }), permission: "escala.manage" },
   async ({ id: itemId, status }) => {
     const supabase = await createClient();
-    const { data, error } = await supabase.from("escala_radar_items").update({ status }).eq("id", itemId).select("id").maybeSingle();
+    // Salvar marca o "dia 0" do acompanhamento; tirar das salvas zera.
+    const patch = status === "acompanhando" ? { status, followed_at: new Date().toISOString() } : { status, followed_at: null };
+    const { data, error } = await supabase.from("escala_radar_items").update(patch).eq("id", itemId).select("id").maybeSingle();
     if (error) throw error;
-    if (!data) return fail("not_found", "Oferta do radar não encontrada.");
-    revalidatePath("/escala/radar");
-    const msg = { novo: "Voltou para as novas.", acompanhando: "Você está acompanhando esta oferta.", descartado: "Oferta descartada." }[status];
+    if (!data) return fail("not_found", "Oferta não encontrada.");
+    revalidatePath("/escala");
+    const msg = {
+      novo: "A oferta voltou para as encontradas.",
+      acompanhando: "Oferta salva. O Claude conta os anúncios dela todo dia: veja em Salvas.",
+      descartado: "Oferta descartada.",
+    }[status];
     return ok(null, msg);
   },
 );
 
-/** Cria uma oferta do Escala a partir do radar, com a minerada já marcada como vencedora. */
-export const radarToOffer = defineAction({ schema: z.object({ id }), permission: "escala.manage" }, async ({ id: itemId }) => {
-  const supabase = await createClient();
-  const { data: item } = await supabase.from("escala_radar_items").select("*").eq("id", itemId).maybeSingle();
-  if (!item) return fail("not_found", "Oferta do radar não encontrada.");
-  if (item.offer_id) return ok({ id: item.offer_id as string }, "Esta oferta já está no Escala.");
+const LIBRARY_ID = /facebook\.com\/ads\/library\/?\?(?:[^#]*&)?id=(\d{5,25})/;
 
-  const base = slugify(`${item.niche || "oferta"}-${item.advertiser}`).slice(0, 50).replace(/-+$/, "") || "oferta";
-  let offerId: string | null = null;
-  for (let attempt = 0; attempt < 4 && !offerId; attempt++) {
-    const suffix = Math.random().toString(36).slice(2, 6);
-    const { data, error } = await supabase
-      .from("escala_offers")
+/**
+ * Salvar uma oferta pelo link (por exemplo, de um anúncio visto no Instagram):
+ * entra direto nas salvas e o Claude completa anunciante, foto, site, preço e
+ * contagem na próxima conferida.
+ */
+export const addRadarOffer = defineAction(
+  {
+    schema: z.object({
+      link: z.string().trim().min(10, "Cole o link do anúncio na Biblioteca de Anúncios.").max(1000),
+      pais: z.enum(RADAR_COUNTRY_CODES),
+      nome: z.string().trim().max(160).default(""),
+      nicho: z.string().trim().toLowerCase().max(80).default(""),
+    }),
+    permission: "escala.manage",
+  },
+  async ({ link, pais, nome, nicho }, { user }) => {
+    const libraryId = link.match(LIBRARY_ID)?.[1];
+    let pageUrl: string | null = null;
+    let landing: string | null = null;
+    if (!libraryId) {
+      let url: URL;
+      try {
+        url = new URL(link);
+      } catch {
+        return fail("validation", "Use um link completo, começando com https://.", { link: ["Use um link completo, começando com https://."] });
+      }
+      if (/(^|\.)facebook\.com$|(^|\.)instagram\.com$/.test(url.hostname)) pageUrl = url.toString();
+      else landing = url.toString();
+    }
+    const fingerprint = libraryId ? `${pais}:manual:anuncio-${libraryId}` : `${pais}:manual:${(landing ?? pageUrl ?? "").slice(0, 250)}`;
+    const now = new Date().toISOString();
+    // Inserir no radar é feito pelo servidor (a equipe não insere direto), já com a permissão conferida acima.
+    const { data, error } = await createAdminClient()
+      .from("escala_radar_items")
       .insert({
-        name: `${item.advertiser}`.slice(0, 100) + " (radar)",
-        niche: item.niche ?? "",
-        slug: `${base}-${suffix}`,
-        winner_reason: [
-          item.ads_count != null ? `${item.ads_count} anúncios no mesmo criativo` : null,
-          item.active_since ? `ativo desde ${item.active_since}` : null,
-          item.price_text ? `preço ${item.price_text}` : null,
-          `pontuação ${item.score} no radar`,
-        ]
-          .filter(Boolean)
-          .join(", "),
+        organization_id: user.organizationId,
+        fingerprint,
+        advertiser: nome || "Oferta salva (o Claude completa)",
+        country: pais,
+        niche: nicho,
+        library_url: libraryId ? `https://www.facebook.com/ads/library/?id=${libraryId}` : null,
+        page_url: pageUrl,
+        landing_url: landing,
+        landing_domain: landing ? new URL(landing).hostname.replace(/^www\./, "") : null,
+        status: "acompanhando",
+        followed_at: now,
+        source: "manual",
       })
       .select("id")
       .single();
-    if (error?.code === "23505") continue;
+    if (error?.code === "23505") return fail("conflict", "Esta oferta já está no Radar.");
     if (error) throw error;
-    offerId = data.id as string;
-  }
-  if (!offerId) return fail("conflict", "Não consegui criar um endereço livre para a oferta. Tente de novo.");
-
-  const { error: candError } = await supabase.from("escala_candidates").insert({
-    offer_id: offerId,
-    advertiser: item.advertiser,
-    landing_url: item.landing_url,
-    ads_count: item.ads_count,
-    active_since: item.active_since,
-    format: item.format ?? "",
-    hook: item.hook ?? "",
-    summary: item.summary ?? "",
-    price_text: item.price_text ?? "",
-    funnel: item.funnel ?? "",
-    thumb_path: item.thumb_path ?? null,
-    price_brl_cents: item.price_brl_cents ?? null,
-    chosen: true,
-  });
-  if (candError) throw candError;
-  const { error: linkError } = await supabase.from("escala_radar_items").update({ status: "virou_oferta", offer_id: offerId }).eq("id", itemId);
-  if (linkError) throw linkError;
-  revalidatePath("/escala");
-  revalidatePath("/escala/radar");
-  return ok({ id: offerId }, "Oferta criada a partir do radar.");
-});
+    revalidatePath("/escala");
+    return ok({ id: data.id as string }, "Oferta salva. O Claude completa os dados e começa a contar os anúncios na próxima conferida.");
+  },
+);
 
 /** Botão "Buscar ofertas": coloca a busca na fila para o Claude (skill /escala) fazer. */
 export const requestRadarSearch = defineAction({ schema: jobRequestSchema, permission: "escala.manage" }, async ({ countries, niches }, { user }) => {
@@ -92,7 +101,7 @@ export const requestRadarSearch = defineAction({ schema: jobRequestSchema, permi
     .single();
   if (error?.code === "23505") return fail("conflict", "Já tem uma busca na fila ou rodando. Espere ela terminar ou cancele.");
   if (error) throw error;
-  revalidatePath("/escala/radar");
+  revalidatePath("/escala");
   return ok({ id: data.id as string, steps: plan.length }, `Busca na fila: ${plan.length} ${plan.length === 1 ? "pesquisa" : "pesquisas"} na Biblioteca de Anúncios.`);
 });
 
@@ -107,7 +116,7 @@ export const cancelRadarSearch = defineAction({ schema: z.object({ id }), permis
     .maybeSingle();
   if (error) throw error;
   if (!data) return fail("not_found", "Esta busca já terminou.");
-  revalidatePath("/escala/radar");
+  revalidatePath("/escala");
   return ok(null, "Busca cancelada.");
 });
 

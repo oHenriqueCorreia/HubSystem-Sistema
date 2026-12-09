@@ -46,3 +46,27 @@ describe("pedido e coletor", () => {
     expect(collectorOnline(null, now)).toBe(false);
   });
 });
+
+describe("acompanhamento", () => {
+  const saved = "2026-12-10T12:00:00Z";
+  const pts = [
+    { ads_count: 5, captured_at: "2026-12-09T20:00:00Z" },
+    { ads_count: 8, captured_at: "2026-12-11T10:00:00Z" },
+    { ads_count: 15, captured_at: "2026-12-13T09:00:00Z" },
+  ];
+
+  it("monta os marcos de 0, 1, 3 e 6 dias", async () => {
+    const { followTimeline } = await import("./escala-coletor");
+    const t = followTimeline(saved, pts, new Date("2026-12-14T12:00:00Z"));
+    expect(t.map((m) => m.ads)).toEqual([5, 8, 15, null]);
+    expect(t.map((m) => m.delta)).toEqual([null, 3, 10, null]);
+    expect(t[3].due).toBe(false);
+  });
+
+  it("diz se está subindo", async () => {
+    const { followTimeline, followVerdict } = await import("./escala-coletor");
+    expect(followVerdict(followTimeline(saved, pts, new Date("2026-12-14T12:00:00Z")))).toBe("subindo");
+    expect(followVerdict(followTimeline(saved, pts.slice(0, 1), new Date("2026-12-10T13:00:00Z")))).toBe("cedo");
+    expect(followVerdict(followTimeline(saved, [pts[0], { ads_count: 4, captured_at: "2026-12-11T12:00:00Z" }], new Date("2026-12-12T00:00:00Z")))).toBe("caindo");
+  });
+});
